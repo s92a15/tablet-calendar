@@ -19,6 +19,7 @@ export const DEFAULT_CONFIG = {
   hiddenCalendarIds: [],
   activeTaskListId: '@default',
   autoFocusEnabled: true,
+  petEnabled: true,
   swapSystemUrl: 'https://script.google.com/a/macros/hjes.tn.edu.tw/s/AKfycbzatBce3GlbrhO_-V-VCK5YwC7EjCn4rgWwhlAtgPvws5ZvHo1pnE3FhnnUX8HqhkXV/exec'
 };
 

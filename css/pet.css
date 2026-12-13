@@ -1,0 +1,238 @@
+// FILE: css/pet.css
+.pet-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  overflow: hidden;
+  contain: layout style;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.24s ease, visibility 0.24s ease;
+}
+
+.pet-stage.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.pet-actor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 64px;
+  height: 64px;
+  z-index: 3;
+  pointer-events: none;
+  transform-origin: center bottom;
+  will-change: transform;
+}
+
+.pet-actor.is-fourth-wall {
+  z-index: 6;
+}
+
+.pet-sprite-btn {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-ink);
+  appearance: none;
+  pointer-events: auto;
+  cursor: pointer;
+  transform-origin: center bottom;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pet-sprite-btn:hover {
+  transform: scale(1.06);
+}
+
+.pet-sprite-btn:active {
+  transform: scale(0.95);
+}
+
+.pet-sprite-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.pet-sprite-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  transform-origin: center bottom;
+}
+
+.pet-actor.is-flipped .pet-sprite-img {
+  transform: scaleX(-1);
+}
+
+.pet-actor.is-bobbing .pet-sprite-btn {
+  animation: pet-micro-bob 0.55s ease-in-out infinite;
+}
+
+.pet-prop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 1;
+  will-change: transform, opacity;
+  transition: opacity 0.3s ease;
+}
+
+.pet-prop.is-behind {
+  z-index: 1;
+}
+
+.pet-prop.is-front {
+  z-index: 4;
+}
+
+.pet-prop.is-fading {
+  opacity: 0;
+}
+
+.pet-prop-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.pet-wheel-spin {
+  animation: pet-wheel-rotate 0.52s linear infinite;
+  transform-origin: center center;
+}
+
+.pet-wheel-spin.is-reverse {
+  animation-direction: reverse;
+}
+
+.pet-particle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 7;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  color: var(--color-accent);
+  will-change: transform, opacity;
+  animation: pet-particle-float 0.95s ease-out forwards;
+}
+
+.pet-particle svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pet-particle--heart {
+  width: 18px;
+  height: 18px;
+  color: var(--color-accent);
+}
+
+.pet-particle--sparkle {
+  width: 14px;
+  height: 14px;
+  color: var(--color-accent);
+}
+
+.pet-particle--zzz {
+  width: 18px;
+  height: 18px;
+  color: var(--color-ink);
+  animation-name: pet-zzz-drift;
+  animation-duration: 1.6s;
+}
+
+.pet-pawprint {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 8;
+  width: 46px;
+  height: 46px;
+  pointer-events: none;
+  color: var(--color-ink);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: pet-paw-fade 1.85s ease-out forwards;
+}
+
+.pet-pawprint svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#petToggleBtn.is-active {
+  background-color: var(--color-accent);
+  color: var(--color-accent-ink);
+  border-color: var(--color-accent);
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+}
+
+#petToggleBtn.is-active:hover {
+  background-color: var(--color-swap-bg);
+  color: var(--color-ink);
+  border-color: var(--color-accent);
+}
+
+#petToggleBtn.is-active:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  background-color: var(--color-cotton);
+  color: var(--color-ink);
+}
+
+@keyframes pet-wheel-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pet-micro-bob {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+  50% {
+    transform: translateY(2px) scaleY(0.95);
+  }
+}
+
+@keyframes pet-particle-float {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--pet-px, 0px), var(--pet-py, 0px), 0) scale(0.55) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(
+        calc(var(--pet-px, 0px) + var(--pet-dx, 0px) * 0.25),
+        calc(var(--pet-py, 0px) + var(--pet-dy, -36px) * 0.25),
+        0
+      )
+      scale(1.08)

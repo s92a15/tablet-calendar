@@ -30,6 +30,7 @@ import {
   updateGoogleAccountMeta
 } from './google-auth.js';
 import { computeAutoFocusTarget } from './auto-focus.js';
+import { createPetOverlay } from './pet-overlay.js';
 import { fitAllPages, fitDetailDialog } from './auto-fit.js';
 import {
   buildSetupHashUrl,
@@ -87,6 +88,7 @@ const pages = Array.from(document.querySelectorAll('.snap-page'));
 const navTabs = Array.from(document.querySelectorAll('[data-nav-page]'));
 const syncDot = document.getElementById('syncStatusText');
 const googleAuthBtn = document.getElementById('googleAuthBtn');
+const petToggleBtn = document.getElementById('petToggleBtn');
 const autoFocusBtn = document.getElementById('autoFocusBtn');
 const wakeBtn = document.getElementById('wakeLockBtn');
 const fsBtn = document.getElementById('fullscreenBtn');
@@ -483,6 +485,7 @@ function renderAll() {
   renderTimetableView(document.getElementById('pageTimetable'), state, actions);
   renderTasksView(document.getElementById('pageTasks'), state, actions);
   fitAllPages();
+  if (typeof petOverlay !== 'undefined' && petOverlay) petOverlay.notifyLayoutChanged();
 }
 
 function setSyncText(text) {
@@ -1087,6 +1090,34 @@ document.getElementById('taskEditForm')?.addEventListener('submit', async (e) =>
 });
 
 // 啟動渲染與計時器
+const petOverlay = createPetOverlay({
+  getActivePageEl: () => pages[state.ui.activePage] || pages[0],
+  getContext: () => ({
+    activePage: state.ui.activePage,
+    hasUrgentEvent: false,
+    isRestTime: state.now.getDay() === 0 || state.now.getDay() === 6 || state.now.getHours() >= 16
+  }),
+  initialEnabled: state.config.petEnabled !== false
+});
+window.__tabletPet = petOverlay;
+
+function updatePetBtnUi() {
+  if (!petToggleBtn) return;
+  const on = state.config.petEnabled !== false;
+  petToggleBtn.classList.toggle('is-active', on);
+  petToggleBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+
+petToggleBtn?.addEventListener('click', () => {
+  const next = state.config.petEnabled === false;
+  state.config.petEnabled = next;
+  saveConfig(state.config);
+  updatePetBtnUi();
+  petOverlay.setEnabled(next);
+  showToast(next ? '已喚出三花小貓' : '已讓小貓去休息');
+});
+
+updatePetBtnUi();
 updateAutoFocusBtnUi();
 updateGoogleAuthUi(false);
 renderAll();
