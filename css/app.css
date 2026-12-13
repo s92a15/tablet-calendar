@@ -568,11 +568,36 @@
   background-color: var(--color-paper-2);
 }
 
-.task-cb-input {
-  position: absolute;
-  opacity: 0;
-  width: 1px;
-  height: 1px;
+.task-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--color-accent);
+  flex-shrink: 0;
+}
+
+.task-dot.is-done {
+  background-color: var(--color-accent);
+}
+
+.tasks-grid-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-sm);
+  align-content: start;
+}
+
+.detail-event-card {
+  padding: var(--space-12);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-paper);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
 }
 
 .task-cb-box {
@@ -774,19 +799,25 @@
   color: var(--color-muted);
 }
 
+.month-full {
+  height: 100%;
+  min-height: 0;
+}
+
 .month-grid {
   flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  grid-template-rows: repeat(6, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--month-rows, 5), minmax(0, 1fr));
 }
 
 .month-cell {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: var(--space-xs);
-  padding: var(--space-sm);
+  gap: 2px;
+  padding: var(--space-xs);
   border: 0;
   border-right: 1px solid var(--color-rule);
   border-bottom: 1px solid var(--color-rule);
@@ -794,6 +825,7 @@
   text-align: left;
   cursor: pointer;
   overflow: hidden;
+  min-height: 0;
 }
 
 .month-cell.is-muted {
@@ -826,10 +858,14 @@
   border-left: 3px solid var(--color-accent);
   background-color: var(--color-paper-2);
   border-radius: 3px;
-  font-size: 11px;
-  white-space: nowrap;
+  font-size: var(--cal-ev-font);
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .month-more {
@@ -903,8 +939,8 @@
   padding: var(--space-md) var(--space-xs);
 }
 
-/* Page 3: Timetable */
-.tt-table-wrap {
+/* Page 3: Timetable (CSS Grid 7-Row Exact Fit) */
+.tt-grid-wrap {
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -912,34 +948,49 @@
   flex-direction: column;
 }
 
-.tt-table {
+.tt-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: clamp(54px, 8.5vw, 108px) repeat(5, minmax(0, 1fr));
+  grid-template-rows: auto repeat(7, minmax(0, 1fr));
   width: 100%;
   height: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
 }
 
-.tt-table tbody tr {
-  height: calc(100% / 7);
-}
-
-.tt-table th,
-.tt-table td {
+.tt-head-cell {
+  background-color: var(--color-paper);
   border-right: 1px solid var(--color-rule);
   border-bottom: 1px solid var(--color-rule);
+  text-align: center;
   padding: var(--space-xs);
-  vertical-align: middle;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.tt-period-cell {
+  background-color: var(--color-paper);
+  border-right: 1px solid var(--color-rule);
+  border-bottom: 1px solid var(--color-rule);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 2px var(--space-xs);
+  min-height: 0;
   overflow: hidden;
 }
 
-.tt-table thead th {
-  background-color: var(--color-paper);
-  text-align: center;
-  padding: var(--space-sm) var(--space-xs);
-}
-
-.tt-period-col {
-  width: clamp(74px, 9.5vw, 112px);
+.tt-cell {
+  border-right: 1px solid var(--color-rule);
+  border-bottom: 1px solid var(--color-rule);
+  padding: 2px var(--space-xs);
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .tt-dow {
@@ -961,13 +1012,16 @@
 
 .tt-period-name {
   display: block;
-  font-size: 14px;
+  font-size: var(--tt-font-meta);
   font-weight: 600;
+  line-height: 1.15;
 }
 
 .tt-period-time {
-  font-size: 11px;
+  font-size: var(--tt-font-meta);
   color: var(--color-muted);
+  line-height: 1.1;
+  white-space: nowrap;
 }
 
 .is-today-col {

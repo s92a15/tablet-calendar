@@ -63,13 +63,8 @@ export function renderTodayView(container, state, actions) {
             <h2 class="panel-title">待辦事項${state.personal.isDemo ? '（預覽）' : ''}</h2>
             <button type="button" class="text-btn" data-go-page="3">全部待辦 ${ICONS.chevronRight}</button>
           </header>
-          <form class="quick-add-row" id="todayQuickTaskForm">
-            <label for="todayQuickTaskInput" class="sr-only">快速新增待辦</label>
-            <input id="todayQuickTaskInput" type="text" class="input-field" placeholder="新增待辦事項，按 Enter 送出…" autocomplete="off" />
-            <button type="submit" class="btn btn-primary btn-sm" aria-label="新增待辦">${ICONS.plus}</button>
-          </form>
           <div class="panel-body">
-            ${pendingTasks.length ? pendingTasks.map((t) => renderTodayTaskItem(t, activeListId)).join('') : '<div class="empty-state">目前沒有未完成待辦</div>'}
+            ${pendingTasks.length ? pendingTasks.map((t) => renderTodayTaskItem(t)).join('') : '<div class="empty-state">目前沒有未完成待辦</div>'}
           </div>
         </section>
       </div>
@@ -104,30 +99,6 @@ export function renderTodayView(container, state, actions) {
       if (ev) actions.openEventDetail(ev);
     });
   });
-
-  // 綁定待辦勾選
-  container.querySelectorAll('[data-toggle-task]').forEach((cb) => {
-    cb.addEventListener('change', () => {
-      actions.toggleTask(cb.dataset.listId, cb.dataset.taskId, cb.checked);
-    });
-  });
-
-  // 綁定快速新增（IME-safe）
-  const form = container.querySelector('#todayQuickTaskForm');
-  const input = container.querySelector('#todayQuickTaskInput');
-  if (form && input) {
-    const submitFn = () => {
-      const title = input.value.trim();
-      if (!title) return;
-      input.value = '';
-      actions.createTask(activeListId, { title, due: todayStr });
-    };
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      submitFn();
-    });
-    bindImeSafeEnter(input, submitFn);
-  }
 }
 
 function renderLiveLessonCard(live, teacherName, timetable) {
@@ -229,16 +200,13 @@ function renderTodayEventItem(ev) {
   `;
 }
 
-function renderTodayTaskItem(task, listId) {
+function renderTodayTaskItem(task) {
   return `
-    <label class="task-row">
-      <input type="checkbox" class="task-cb-input" data-toggle-task="1" data-list-id="${escapeHtml(listId)}" data-task-id="${escapeHtml(task.id)}" ${task.completed ? 'checked' : ''} />
-      <span class="task-cb-box" aria-hidden="true">
-        <svg viewBox="0 0 24 24" class="task-cb-svg"><path d="M5 12.5l4.5 4.5L19 7"/></svg>
-      </span>
+    <div class="task-row">
+      <span class="task-dot ${task.completed ? 'is-done' : ''}" aria-hidden="true"></span>
       <span class="task-title">${escapeHtml(task.title)}</span>
       ${task.due ? `<span class="task-due tabular">${escapeHtml(task.due.slice(5))}</span>` : ''}
-    </label>
+    </div>
   `;
 }
 

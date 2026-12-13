@@ -85,9 +85,8 @@ const nightVeil = document.getElementById('nightVeil');
 
 const settingsDialog = document.getElementById('settingsDialog');
 const detailDialog = document.getElementById('detailDialog');
-const taskEditDialog = document.getElementById('taskEditDialog');
 
-[settingsDialog, detailDialog, taskEditDialog].forEach(enableDialogLightDismiss);
+[settingsDialog, detailDialog].forEach(enableDialogLightDismiss);
 
 const wakeLock = createWakeLockManager((active) => {
   if (!wakeBtn) return;
@@ -162,6 +161,27 @@ const actions = {
   },
   signInGoogle() {
     handleInteractiveGoogleSignIn();
+  },
+  openDayEventsDialog(ymd, dayEvents) {
+    const body = document.getElementById('detailDialogBody');
+    const title = document.getElementById('detailDialogTitle');
+    title.textContent = `${ymd} 行程`;
+    if (!dayEvents || !dayEvents.length) {
+      body.innerHTML = '<div class="empty-state">當日無排定行程</div>';
+    } else {
+      body.innerHTML = dayEvents.map((ev) => {
+        const t = ev.isAllDay ? '全天' : `${formatHm(ev.start)}–${formatHm(ev.end)}`;
+        return `
+          <div class="detail-event-card" style="border-left: 4px solid ${escapeHtml(ev.calendarColor || 'var(--color-accent)')}">
+            <div class="tabular"><strong>${escapeHtml(t)}</strong> · ${escapeHtml(ev.calendarName || '')}</div>
+            <div><strong>${escapeHtml(ev.title)}</strong></div>
+            ${ev.location ? `<div class="auth-status-text">地點：${escapeHtml(ev.location)}</div>` : ''}
+            ${ev.description ? `<div class="auth-status-text">${escapeHtml(ev.description)}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+    detailDialog.showModal();
   },
   openEventDetail(ev) {
     const body = document.getElementById('detailDialogBody');

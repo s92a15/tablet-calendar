@@ -69,7 +69,11 @@ export function renderCalendarView(container, state, actions) {
   });
 
   container.querySelectorAll('[data-select-ymd]').forEach((cell) => {
-    cell.addEventListener('click', () => actions.selectCalendarDate(cell.dataset.selectYmd));
+    cell.addEventListener('click', () => {
+      const ymd = cell.dataset.selectYmd;
+      actions.selectCalendarDate(ymd);
+      actions.openDayEventsDialog(ymd, getEventsForDay(visibleEvents, ymd));
+    });
   });
 
   container.querySelectorAll('[data-event-id]').forEach((el) => {
@@ -86,10 +90,13 @@ function renderMonthLayout(cursor, todayYmd, selectedYmd, events) {
   const month = cursor.getMonth();
   const firstDay = new Date(year, month, 1);
   const startOffset = firstDay.getDay(); // 0=Sun
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const rowCount = startOffset + daysInMonth <= 35 ? 5 : 6;
+  const totalCells = rowCount * 7;
   const gridStart = new Date(year, month, 1 - startOffset);
 
   const cells = [];
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < totalCells; i++) {
     const dt = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
     const ymd = formatYmd(dt);
     const dayEvents = getEventsForDay(events, ymd);
@@ -112,36 +119,12 @@ function renderMonthLayout(cursor, todayYmd, selectedYmd, events) {
     `);
   }
 
-  const selectedEvents = getEventsForDay(events, selectedYmd);
-
   return `
-    <div class="month-split">
-      <div class="card month-grid-wrap">
-        <div class="month-weekdays">
-          <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
-        </div>
-        <div class="month-grid">${cells.join('')}</div>
+    <div class="card month-grid-wrap month-full">
+      <div class="month-weekdays">
+        <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
       </div>
-
-      <aside class="card day-detail-panel" aria-label="選取日期行程">
-        <header class="panel-head">
-          <h3 class="panel-title tabular">${escapeHtml(selectedYmd)} 行程</h3>
-        </header>
-        <div class="panel-body">
-          ${selectedEvents.length
-            ? selectedEvents.map((ev) => {
-                const t = ev.isAllDay ? '全天' : `${formatHm(ev.start)}–${formatHm(ev.end)}`;
-                return `
-                  <button type="button" class="event-row" data-event-id="${escapeHtml(ev.id)}">
-                    <span class="event-bar" style="background-color: ${escapeHtml(ev.calendarColor || 'var(--color-accent)')}"></span>
-                    <span class="event-time tabular">${escapeHtml(t)}</span>
-                    <span class="event-title">${escapeHtml(ev.title)}</span>
-                  </button>
-                `;
-              }).join('')
-            : '<div class="empty-state">當日無排定行程</div>'}
-        </div>
-      </aside>
+      <div class="month-grid" style="--month-rows: ${rowCount}">${cells.join('')}</div>
     </div>
   `;
 }

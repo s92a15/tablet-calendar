@@ -79,14 +79,18 @@
   --space-xl: 24px;
 
   /* Viewport-Adaptive Fluid Tokens */
-  --topbar-h: clamp(42px, 6.2dvh, 56px);
-  --page-pad: clamp(8px, 1.6vmin, 20px);
-  --grid-gap: clamp(8px, 1.4vmin, 16px);
-  --card-pad: clamp(10px, 1.6vmin, 20px);
-  --clock-size: clamp(2.1rem, min(5.4vw, 8.2dvh), 4.4rem);
-  --subject-size: clamp(1.15rem, min(2.4vw, 3.4dvh), 1.75rem);
-  --tt-font-subj: clamp(11px, min(1.3vw, 1.85dvh), 15px);
-  --tt-font-meta: clamp(10px, min(1.05vw, 1.45dvh), 12px);
+  --topbar-h: clamp(32px, 7.5dvh, 50px);
+  --toolbar-h: clamp(28px, 7dvh, 40px);
+  --page-pad: clamp(4px, 1.4vmin, 16px);
+  --grid-gap: clamp(4px, 1.2vmin, 14px);
+  --card-pad: clamp(6px, 1.6vmin, 18px);
+  --clock-size: clamp(1.5rem, min(5vw, 10dvh), 4.4rem);
+  --subject-size: clamp(1rem, min(2.2vw, 3.4dvh), 1.75rem);
+  --text-base: clamp(10px, min(1.4vw, 2.7dvh), 15px);
+  --text-sm: clamp(9px, min(1.2vw, 2.25dvh), 13px);
+  --cal-ev-font: clamp(8.5px, min(1.05vw, 2.15dvh), 12.5px);
+  --tt-font-subj: clamp(10px, min(1.3vw, 2.3dvh), 15px);
+  --tt-font-meta: clamp(9px, min(1.05vw, 1.9dvh), 12px);
 
   /* Elevation & Borders */
   --shadow-card: 0 1px 2px oklch(20% 0.01 35 / 0.05), 0 4px 12px -4px oklch(20% 0.01 35 / 0.06);
