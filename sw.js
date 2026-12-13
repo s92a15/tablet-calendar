@@ -1,11 +1,11 @@
-const CACHE_NAME = 'tablet-cal-shell-v6';
+const CACHE_NAME = 'tablet-cal-shell-v7';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/tokens.css',
-  './css/app.css',
-  './js/app.js',
+  './css/tokens.css?v=7',
+  './css/app.css?v=7',
+  './js/app.js?v=7',
   './js/api.js',
   './js/google-auth.js',
   './js/store.js',
@@ -21,7 +21,15 @@ const SHELL_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        SHELL_ASSETS.map((url) =>
+          fetch(url, { cache: 'reload' }).then((res) => {
+            if (res && res.ok) return cache.put(url, res);
+          })
+        )
+      )
+    )
   );
   self.skipWaiting();
 });
@@ -47,7 +55,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((res) => {
         if (res && res.ok) {
           const clone = res.clone();

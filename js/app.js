@@ -779,7 +779,13 @@ setInterval(() => syncSchoolTimetable(false), 90 * 1000);
 setInterval(() => syncPersonalAll(), 5 * 60 * 1000);
 
 if ('serviceWorker' in navigator) {
+  let swRefreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (swRefreshing) return;
+    swRefreshing = true;
+    window.location.reload();
+  });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js').then((reg) => reg.update()).catch(() => {});
   });
 }
