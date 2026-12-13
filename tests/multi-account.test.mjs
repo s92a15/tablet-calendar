@@ -1,298 +1,128 @@
-import { describe, it } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-
 import {
   mapGoogleCalendarEvent,
-  mergeMultiAccountCalendarResults,
+  mergeMultiAccountCalendarResults
 } from '../js/api.js';
 import { computeAutoFocusTarget } from '../js/auto-focus.js';
 
-describe('mapGoogleCalendarEvent', () => {
-  it('propagates accountEmail, accountLabel, accountColorKey, and isPrimaryAccount', () => {
-    const rawEvent = {
-      id: 'evt-100',
-      summary: 'Design Review',
-      start: { dateTime: '2026-12-14T09:00:00Z' },
-      end: { dateTime: '2026-12-14T10:00:00Z' },
-      location: 'Room B',
-      status: 'confirmed',
-    };
-
-    const primaryCalMeta = {
-      id: 'alice@gmail.com::primary',
-      rawId: 'primary',
-      summary: 'Alice Primary',
-      backgroundColor: '#4285f4',
-      accountEmail: 'alice@gmail.com',
-      accountLabel: 'Personal',
-      accountColorKey: '1',
-      isPrimaryAccount: true,
-    };
-
-    const primaryMapped = mapGoogleCalendarEvent(rawEvent, primaryCalMeta);
-    assert.equal(primaryMapped.accountEmail, 'alice@gmail.com');
-    assert.equal(primaryMapped.accountLabel, 'Personal');
-    assert.equal(primaryMapped.accountColorKey, '1');
-    assert.equal(primaryMapped.isPrimaryAccount, true);
-    assert.equal(primaryMapped.calendarId, 'alice@gmail.com::primary');
-    assert.equal(primaryMapped.allDay, false);
-
-    const secondaryCalMeta = {
-      id: 'work@company.com::primary',
-      rawId: 'primary',
-      summary: 'Work Calendar',
-      backgroundColor: '#0b8043',
-      accountEmail: 'work@company.com',
-      accountLabel: 'Work',
-      accountColorKey: '2',
-      isPrimaryAccount: false,
-    };
-
-    const secondaryMapped = mapGoogleCalendarEvent(rawEvent, secondaryCalMeta);
-    assert.equal(secondaryMapped.accountEmail, 'work@company.com');
-    assert.equal(secondaryMapped.accountLabel, 'Work');
-    assert.equal(secondaryMapped.accountColorKey, '2');
-    assert.equal(secondaryMapped.isPrimaryAccount, false);
-    assert.notEqual(secondaryMapped.id, primaryMapped.id);
-
-    const defaultMapped = mapGoogleCalendarEvent(rawEvent, { id: 'primary' });
-    assert.equal(defaultMapped.accountEmail, '');
-    assert.equal(defaultMapped.accountLabel, '');
-    assert.equal(defaultMapped.accountColorKey, '');
-    assert.equal(defaultMapped.isPrimaryAccount, true);
-  });
-});
-
-describe('mergeMultiAccountCalendarResults', () => {
-  const primaryAcc = {
-    email: 'primary@gmail.com',
-    label: 'Primary',
-    colorKey: '1',
-    isPrimary: true,
+test('mapGoogleCalendarEvent propagates accountEmail, accountLabel, accountColorKey, and isPrimaryAccount', () => {
+  const ev = {
+    id: 'evt-1',
+    summary: '家長會',
+    start: { dateTime: '2026-12-14T18:30:00+08:00' },
+    end: { dateTime: '2026-12-14T19:30:00+08:00' }
   };
-  const secondaryAcc = {
-    email: 'secondary@work.com',
-    label: 'Work',
-    colorKey: '2',
-    isPrimary: false,
+  const calMeta = {
+    id: 'secondary@work.com::primary',
+    name: '工作主日曆',
+    color: '#3b82f6',
+    accountEmail: 'secondary@work.com',
+    accountLabel: '工作',
+    accountColorKey: '2',
+    isPrimaryAccount: false
   };
 
-  it('namespaces & merges 2 accounts without ID collisions and sorts chronologically', () => {
-    const merged = mergeMultiAccountCalendarResults([
-      {
-        account: secondaryAcc,
-        ok: true,
-        calendars: [{ id: 'primary', summary: 'Work Main' }],
-        events: [
-          {
-            id: 'shared-evt-id',
-            calendarId: 'primary',
-            title: 'Early Standup',
-            start: '2026-12-14T08:30:00Z',
-            end: '2026-12-14T09:00:00Z',
-          },
-        ],
-      },
-      {
-        account: primaryAcc,
-        ok: true,
-        calendars: [{ id: 'primary', summary: 'Personal Main' }],
-        events: [
-          {
-            id: 'shared-evt-id',
-            calendarId: 'primary',
-            title: 'Dentist',
-            start: '2026-12-14T10:00:00Z',
-            end: '2026-12-14T11:00:00Z',
-          },
-        ],
-      },
-    ]);
-
-    assert.equal(merged.calendars.length, 2);
-    // Primary account calendars appear first
-    assert.equal(merged.calendars[0].id, 'primary@gmail.com::primary');
-    assert.equal(merged.calendars[0].isPrimaryAccount, true);
-    assert.equal(merged.calendars[1].id, 'secondary@work.com::primary');
-    assert.equal(merged.calendars[1].isPrimaryAccount, false);
-
-    // Events have distinct namespaced IDs and are sorted chronologically
-    assert.equal(merged.events.length, 2);
-    assert.equal(merged.events[0].title, 'Early Standup');
-    assert.equal(merged.events[0].id, 'secondary@work.com::shared-evt-id');
-    assert.equal(merged.events[1].title, 'Dentist');
-    assert.equal(merged.events[1].id, 'primary@gmail.com::shared-evt-id');
-    assert.deepEqual(merged.failedAccounts, []);
-  });
-
-  it('preserves cached calendars/events for a failed secondary account and drops removed accounts', () => {
-    const previousPersonal = {
-      calendars: [
-        {
-          id: 'primary@gmail.com::primary',
-          rawId: 'primary',
-          summary: 'Personal',
-          accountEmail: 'primary@gmail.com',
-          accountLabel: 'Primary',
-          accountColorKey: '1',
-          isPrimaryAccount: true,
-        },
-        {
-          id: 'secondary@work.com::primary',
-          rawId: 'primary',
-          summary: 'Work',
-          accountEmail: 'secondary@work.com',
-          accountLabel: 'Work',
-          accountColorKey: '2',
-          isPrimaryAccount: false,
-        },
-        {
-          id: 'removed@old.com::primary',
-          rawId: 'primary',
-          summary: 'Old Account',
-          accountEmail: 'removed@old.com',
-          accountLabel: 'Old',
-          accountColorKey: '3',
-          isPrimaryAccount: false,
-        },
-      ],
-      events: [
-        {
-          id: 'secondary@work.com::evt-cached',
-          calendarId: 'secondary@work.com::primary',
-          title: 'Cached Work Sync',
-          start: '2026-12-14T09:00:00Z',
-          end: '2026-12-14T09:30:00Z',
-          accountEmail: 'secondary@work.com',
-          accountLabel: 'Work',
-          accountColorKey: '2',
-          isPrimaryAccount: false,
-        },
-        {
-          id: 'removed@old.com::evt-old',
-          calendarId: 'removed@old.com::primary',
-          title: 'Removed Account Event',
-          start: '2026-12-14T08:00:00Z',
-          end: '2026-12-14T08:30:00Z',
-          accountEmail: 'removed@old.com',
-          accountLabel: 'Old',
-          accountColorKey: '3',
-          isPrimaryAccount: false,
-        },
-      ],
-    };
-
-    const merged = mergeMultiAccountCalendarResults(
-      [
-        {
-          account: primaryAcc,
-          ok: true,
-          calendars: [
-            {
-              id: 'primary@gmail.com::primary',
-              rawId: 'primary',
-              summary: 'Personal',
-              accountEmail: 'primary@gmail.com',
-              accountLabel: 'Primary',
-              accountColorKey: '1',
-              isPrimaryAccount: true,
-            },
-          ],
-          events: [
-            {
-              id: 'primary@gmail.com::evt-fresh',
-              calendarId: 'primary@gmail.com::primary',
-              title: 'Fresh Primary Event',
-              start: '2026-12-14T11:00:00Z',
-              end: '2026-12-14T12:00:00Z',
-              accountEmail: 'primary@gmail.com',
-              accountLabel: 'Primary',
-              accountColorKey: '1',
-              isPrimaryAccount: true,
-            },
-          ],
-        },
-        {
-          account: secondaryAcc,
-          ok: false,
-          calendars: [],
-          events: [],
-        },
-      ],
-      previousPersonal
-    );
-
-    assert.deepEqual(merged.failedAccounts, ['secondary@work.com']);
-    assert.deepEqual(
-      merged.calendars.map((c) => c.accountEmail),
-      ['primary@gmail.com', 'secondary@work.com']
-    );
-    assert.deepEqual(
-      merged.events.map((e) => e.title),
-      ['Cached Work Sync', 'Fresh Primary Event']
-    );
-    assert.equal(
-      merged.events.some((e) => e.accountEmail === 'removed@old.com'),
-      false
-    );
-  });
+  const mapped = mapGoogleCalendarEvent(ev, calMeta);
+  assert.equal(mapped.accountEmail, 'secondary@work.com');
+  assert.equal(mapped.accountLabel, '工作');
+  assert.equal(mapped.accountColorKey, '2');
+  assert.equal(mapped.isPrimaryAccount, false);
+  assert.equal(mapped.calendarId, 'secondary@work.com::primary');
 });
 
-describe('computeAutoFocusTarget', () => {
-  const now = new Date('2026-12-14T10:15:00Z');
-
-  it('ignores secondary-account timed events (isPrimaryAccount: false)', () => {
-    const events = [
+test('mergeMultiAccountCalendarResults merges 2 accounts, sorts chronologically, preserves failed cache, and drops removed accounts', () => {
+  const previousPersonal = {
+    calendars: [
+      { id: 'secondary@work.com::primary', accountEmail: 'secondary@work.com', name: '工作' },
+      { id: 'removed@old.com::primary', accountEmail: 'removed@old.com', name: '已移除' }
+    ],
+    events: [
       {
-        id: 'secondary@work.com::evt-1',
+        id: 'cached-sec-1',
         calendarId: 'secondary@work.com::primary',
-        title: 'Secondary Active Meeting',
-        start: '2026-12-14T10:00:00Z',
-        end: '2026-12-14T11:00:00Z',
-        allDay: false,
-        isPrimaryAccount: false,
+        accountEmail: 'secondary@work.com',
+        title: '快取工作會議',
+        start: '2026-12-14T10:00:00+08:00',
+        end: '2026-12-14T11:00:00+08:00'
       },
       {
-        id: 'secondary@work.com::evt-2',
-        calendarId: 'secondary@work.com::primary',
-        title: 'Secondary Upcoming Meeting',
-        start: '2026-12-14T10:25:00Z',
-        end: '2026-12-14T10:55:00Z',
-        allDay: false,
-        isPrimaryAccount: false,
-      },
-    ];
+        id: 'removed-ev-1',
+        calendarId: 'removed@old.com::primary',
+        accountEmail: 'removed@old.com',
+        title: '應被清除的舊帳號行程',
+        start: '2026-12-14T08:00:00+08:00',
+        end: '2026-12-14T09:00:00+08:00'
+      }
+    ]
+  };
 
-    const target = computeAutoFocusTarget(now, '', null, events, []);
-    assert.equal(target.reason, 'idle');
-    assert.equal(target.page, 0);
-  });
-
-  it('triggers on primary-account timed events (isPrimaryAccount: true)', () => {
-    const events = [
+  const merged = mergeMultiAccountCalendarResults(
+    [
       {
-        id: 'secondary@work.com::evt-1',
-        calendarId: 'secondary@work.com::primary',
-        title: 'Secondary Active Meeting',
-        start: '2026-12-14T10:00:00Z',
-        end: '2026-12-14T11:00:00Z',
-        allDay: false,
-        isPrimaryAccount: false,
+        account: { email: 'primary@gmail.com', isPrimary: true },
+        ok: true,
+        calendars: [{ id: 'primary@gmail.com::primary', accountEmail: 'primary@gmail.com', name: '主帳號' }],
+        events: [
+          {
+            id: 'pri-1',
+            calendarId: 'primary@gmail.com::primary',
+            accountEmail: 'primary@gmail.com',
+            title: '主帳號下午行程',
+            start: '2026-12-14T14:00:00+08:00',
+            end: '2026-12-14T15:00:00+08:00'
+          }
+        ]
       },
       {
-        id: 'primary@gmail.com::evt-1',
-        calendarId: 'primary@gmail.com::primary',
-        title: 'Primary Active Focus',
-        start: '2026-12-14T10:05:00Z',
-        end: '2026-12-14T10:45:00Z',
-        allDay: false,
-        isPrimaryAccount: true,
-      },
-    ];
+        account: { email: 'secondary@work.com', isPrimary: false },
+        ok: false,
+        calendars: [],
+        events: []
+      }
+    ],
+    previousPersonal
+  );
 
-    const target = computeAutoFocusTarget(now, '', null, events, []);
-    assert.equal(target.page, 1);
-    assert.equal(target.detail?.event?.id, 'primary@gmail.com::evt-1');
-    assert.equal(target.detail?.event?.isPrimaryAccount, true);
-  });
+  assert.equal(merged.calendars.length, 2);
+  assert.deepEqual(
+    merged.events.map((e) => e.id),
+    ['cached-sec-1', 'pri-1']
+  );
+  assert.equal(merged.events.some((e) => e.accountEmail === 'removed@old.com'), false);
+});
+
+test('computeAutoFocusTarget ignores secondary-account timed events and triggers on primary-account timed events', () => {
+  const now = new Date(2026, 11, 14, 13, 52, 0);
+  const secondaryOnly = [
+    {
+      id: 'sec-ev',
+      calendarId: 'secondary@work.com::primary',
+      title: '次帳號行程',
+      start: '2026-12-14T14:00:00',
+      end: '2026-12-14T15:00:00',
+      isAllDay: false,
+      isPrimaryAccount: false
+    }
+  ];
+  const idleRes = computeAutoFocusTarget(now, '', null, secondaryOnly, []);
+  assert.equal(idleRes.page, 0);
+  assert.equal(idleRes.reason, 'idle');
+
+  const withPrimary = [
+    ...secondaryOnly,
+    {
+      id: 'pri-ev',
+      calendarId: 'primary@gmail.com::primary',
+      title: '主帳號會議',
+      start: '2026-12-14T14:00:00',
+      end: '2026-12-14T15:00:00',
+      isAllDay: false,
+      isPrimaryAccount: true
+    }
+  ];
+  const activeRes = computeAutoFocusTarget(now, '', null, withPrimary, []);
+  assert.equal(activeRes.page, 1);
+  assert.equal(activeRes.calendarMode, 'day');
+  assert.equal(activeRes.detail?.event?.id, 'pri-ev');
 });

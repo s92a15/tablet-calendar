@@ -1,337 +1,290 @@
-import { escapeHtml } from '../utils/html.js';
+// FILE: js/views/calendar.js
+/**
+ * Page 2: Google 日曆（月檢視 + 週檢視 + 多日曆篩選） (js/views/calendar.js)
+ */
+import { formatYmd, getMondayOfWeek, getWeekdayName } from '../timetable-engine.js';
+import { ICONS, escapeHtml } from '../ui-helpers.js';
 
-const HOUR_HEIGHT_PX = 56;
+export function renderCalendarView(container, state, actions) {
+  const viewMode = state.ui.calendarMode || 'month';
+  const cursor = state.ui.calendarCursor || new Date();
+  const selectedYmd = state.ui.calendarSelectedYmd || formatYmd(state.now || new Date());
+  const todayYmd = formatYmd(state.now || new Date());
+  const hiddenSet = new Set(state.config.hiddenCalendarIds || []);
+  const calendars = state.personal.calendars || [];
+  const showAccountTag = hasMultipleAccounts(calendars);
 
-function normalizeColorKey(rawKey) {
-  const key = String(rawKey || '').trim();
-  return /^[1-6]$/.test(key) ? key : '1';
+  const visibleEvents = (state.personal.events || []).filter((ev) => !hiddenSet.has(ev.calendarId));
+
+  const titleLabel = viewMode === 'month'
+    ? `${cursor.getFullYear()} 年 ${cursor.getMonth() + 1} 月`
+    : viewMode === 'week'
+      ? formatWeekRangeLabel(getMondayOfWeek(cursor))
+      : `${cursor.getFullYear()} 年 ${cursor.getMonth() + 1} 月 ${cursor.getDate()} 日 ${getWeekdayName(cursor)}`;
+
+  container.innerHTML = `
+    <div class="cal-shell">
+      <header class="view-toolbar">
+        <div class="toolbar-left">
+          <h2 class="view-heading">${escapeHtml(titleLabel)}</h2>
+          <div class="btn-group">
+            <button type="button" class="icon-btn" id="calPrevBtn" aria-label="上一區間">${ICONS.chevronLeft}</button>
+            <button type="button" class="btn btn-sm" id="calTodayBtn">今天</button>
+            <button type="button" class="icon-btn" id="calNextBtn" aria-label="下一區間">${ICONS.chevronRight}</button>
+          </div>
+        </div>
+
+        <div class="toolbar-right">
+          <div class="cal-filter-row" aria-label="日曆篩選">
+            ${calendars.map((cal) => {
+              const active = !hiddenSet.has(cal.id);
+              const dotColor = cal.accountColorKey
+                ? `var(--acct-${escapeHtml(cal.accountColorKey)}-bar)`
+                : escapeHtml(cal.color || 'var(--color-accent)');
+              const acctLabel = cal.accountLabel || cal.accountEmail || '';
+              const acctTag = showAccountTag && acctLabel
+                ? `<span class="cal-acct-tag${cal.accountColorKey ? ` acct-tone-${escapeHtml(cal.accountColorKey)}` : ''}">${escapeHtml(acctLabel)}</span>`
+                : '';
+              return `
+                <button type="button" class="cal-chip ${active ? 'is-on' : ''}" data-cal-toggle="${escapeHtml(cal.id)}">
+                  <span class="cal-chip-dot" style="background-color: ${dotColor}"></span>
+                  ${acctTag}
+                  <span>${escapeHtml(cal.name)}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+          <div class="segmented" role="group" aria-label="檢視切換">
+            <button type="button" class="seg-btn ${viewMode === 'week' ? 'is-active' : ''}" data-cal-mode="week">週</button>
+            <button type="button" class="seg-btn ${viewMode === 'month' ? 'is-active' : ''}" data-cal-mode="month">月</button>
+            <button type="button" class="seg-btn ${viewMode === 'day' ? 'is-active' : ''}" data-cal-mode="day">日</button>
+          </div>
+        </div>
+      </header>
+
+      <div class="cal-body">
+        ${viewMode === 'month'
+          ? renderMonthLayout(cursor, todayYmd, selectedYmd, visibleEvents)
+          : viewMode === 'week'
+            ? renderWeekLayout(cursor, todayYmd, visibleEvents)
+            : renderDayLayout(cursor, visibleEvents, state.now || new Date())}
+      </div>
+    </div>
+  `;
+
+  container.querySelector('#calPrevBtn')?.addEventListener('click', () => actions.shiftCalendar(-1));
+  container.querySelector('#calNextBtn')?.addEventListener('click', () => actions.shiftCalendar(1));
+  container.querySelector('#calTodayBtn')?.addEventListener('click', () => actions.resetCalendarToday());
+
+  container.querySelectorAll('[data-cal-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => actions.setCalendarMode(btn.dataset.calMode));
+  });
+
+  container.querySelectorAll('[data-cal-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => actions.toggleCalendarVisibility(btn.dataset.calToggle));
+  });
+
+  container.querySelectorAll('[data-select-ymd]').forEach((cell) => {
+    cell.addEventListener('click', () => {
+      const ymd = cell.dataset.selectYmd;
+      actions.selectCalendarDate(ymd);
+      actions.openDayEventsDialog(ymd, getEventsForDay(visibleEvents, ymd));
+    });
+  });
+
+  container.querySelectorAll('[data-event-id]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const ev = visibleEvents.find((item) => item.id === el.dataset.eventId);
+      if (ev) actions.openEventDetail(ev);
+    });
+  });
 }
 
-function getEventTonePresentation(ev) {
+function hasMultipleAccounts(calendars) {
+  const keys = new Set();
+  for (const cal of calendars || []) {
+    const acctKey = cal && (cal.accountEmail || cal.accountLabel);
+    if (acctKey) keys.add(acctKey);
+  }
+  return keys.size >= 2;
+}
+
+function getEventToneAttrs(ev) {
   if (ev && ev.accountColorKey) {
     return {
-      toneClass: `acct-tone-${normalizeColorKey(ev.accountColorKey)}`,
-      inlineStyle: '',
+      toneClass: `acct-tone-${escapeHtml(ev.accountColorKey)}`,
+      borderStyle: ''
     };
   }
-  const fallbackColor = ev?.color || ev?.calendarColor || '';
   return {
     toneClass: '',
-    inlineStyle: fallbackColor ? ` style="border-left-color:${escapeHtml(fallbackColor)}"` : '',
+    borderStyle: ` style="border-left-color: ${escapeHtml((ev && ev.calendarColor) || 'var(--color-accent)')}"`
   };
 }
 
-function formatTimeRange(ev) {
-  if (ev.allDay) return '全天';
-  const start = new Date(ev.start);
-  const end = ev.end ? new Date(ev.end) : null;
-  const fmt = (d) =>
-    Number.isNaN(d.getTime())
-      ? ''
-      : d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
-  const s = fmt(start);
-  const e = end ? fmt(end) : '';
-  return e && e !== s ? `${s} - ${e}` : s;
-}
-
-function toDateKey(date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function parseEventDateKey(ev) {
-  if (ev.dateKey) return ev.dateKey;
-  if (typeof ev.start === 'string' && /^\d{4}-\d{2}-\d{2}/.test(ev.start)) {
-    return ev.start.slice(0, 10);
-  }
-  const d = new Date(ev.start);
-  return Number.isNaN(d.getTime()) ? '' : toDateKey(d);
-}
-
-function computeTimedGeometry(ev) {
-  const start = new Date(ev.start);
-  const end = ev.end ? new Date(ev.end) : new Date(start.getTime() + 60 * 60 * 1000);
-  const startMin = start.getHours() * 60 + start.getMinutes();
-  const endMin = Math.max(startMin + 30, end.getHours() * 60 + end.getMinutes());
-  const topPx = (startMin / 60) * HOUR_HEIGHT_PX;
-  const heightPx = Math.max(24, ((endMin - startMin) / 60) * HOUR_HEIGHT_PX);
-  return { topPx, heightPx };
-}
-
-function hasMultipleAccounts(calendars = []) {
-  const distinct = new Set();
-  for (const cal of calendars) {
-    const id = cal.accountId || cal.accountEmail || cal.accountLabel;
-    if (id) distinct.add(id);
-  }
-  return distinct.size >= 2;
-}
-
-export function renderCalendarFilterRow(calendars = [], hiddenCalendarIds = new Set()) {
-  const multiAccount = hasMultipleAccounts(calendars);
-
-  const chipsHtml = calendars
-    .map((cal) => {
-      const calId = cal.id || cal.calendarKey || '';
-      const isActive = !hiddenCalendarIds.has(calId);
-      const colorKey = normalizeColorKey(cal.accountColorKey);
-      const acctTag =
-        multiAccount && cal.accountLabel
-          ? `<span class="cal-acct-tag acct-tone-${colorKey}">${escapeHtml(cal.accountLabel)}</span>`
-          : '';
-
-      return `
-        <button
-          type="button"
-          class="cal-chip ${isActive ? 'is-active' : ''}"
-          data-cal-id="${escapeHtml(calId)}"
-          aria-pressed="${isActive ? 'true' : 'false'}"
-        >
-          <span class="cal-chip-label">${escapeHtml(cal.summary || cal.name || '日曆')}</span>
-          ${acctTag}
-        </button>
-      `;
-    })
-    .join('');
-
-  return `<div class="cal-filter-row" role="group" aria-label="日曆篩選">${chipsHtml}</div>`;
-}
-
-export function renderMonthView(cursorDate, events = []) {
-  const year = cursorDate.getFullYear();
-  const month = cursorDate.getMonth();
+function renderMonthLayout(cursor, todayYmd, selectedYmd, events) {
+  const year = cursor.getFullYear();
+  const month = cursor.getMonth();
   const firstDay = new Date(year, month, 1);
-  const startOffset = firstDay.getDay();
+  const startOffset = firstDay.getDay(); // 0=Sun
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const rowCount = startOffset + daysInMonth <= 35 ? 5 : 6;
+  const totalCells = rowCount * 7;
   const gridStart = new Date(year, month, 1 - startOffset);
 
-  const byDate = new Map();
-  for (const ev of events) {
-    const key = parseEventDateKey(ev);
-    if (!key) continue;
-    if (!byDate.has(key)) byDate.set(key, []);
-    byDate.get(key).push(ev);
-  }
-
-  const todayKey = toDateKey(new Date());
   const cells = [];
+  for (let i = 0; i < totalCells; i++) {
+    const dt = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+    const ymd = formatYmd(dt);
+    const dayEvents = getEventsForDay(events, ymd);
+    const isOtherMonth = dt.getMonth() !== month;
+    const isToday = ymd === todayYmd;
+    const isSelected = ymd === selectedYmd;
 
-  for (let i = 0; i < 42; i += 1) {
-    const d = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
-    const key = toDateKey(d);
-    const dayEvents = byDate.get(key) || [];
-    const inMonth = d.getMonth() === month;
-
-    const pillsHtml = dayEvents
-      .slice(0, 4)
-      .map((ev) => {
-        const { toneClass, inlineStyle } = getEventTonePresentation(ev);
-        const timeText = ev.allDay ? '' : `<span class="ev-time">${escapeHtml(formatTimeRange(ev).split(' - ')[0])}</span>`;
-        return `
-          <button
-            type="button"
-            class="month-pill ${toneClass}"${inlineStyle}
-            data-event-id="${escapeHtml(ev.id || '')}"
-            data-date-key="${key}"
-          >
-            ${timeText}
-            <span class="ev-title">${escapeHtml(ev.title || '(無標題)')}</span>
-          </button>
-        `;
-      })
-      .join('');
-
-    const overflowHtml =
-      dayEvents.length > 4
-        ? `<button type="button" class="month-more-btn" data-date-key="${key}">+${dayEvents.length - 4} 項</button>`
-        : '';
+    const maxShow = 5;
+    const extraCount = dayEvents.length > maxShow ? dayEvents.length - maxShow : 0;
+    const densityCls = dayEvents.length === 1 ? 'is-single' : (dayEvents.length >= 2 ? 'is-multi' : '');
 
     cells.push(`
-      <div class="month-cell ${inMonth ? '' : 'is-outside'} ${key === todayKey ? 'is-today' : ''}" data-date-key="${key}">
-        <div class="month-cell-date">${d.getDate()}</div>
-        <div class="month-cell-events">
-          ${pillsHtml}
-          ${overflowHtml}
+      <button type="button" class="month-cell ${isOtherMonth ? 'is-muted' : ''} ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''}" data-select-ymd="${ymd}">
+        <div class="month-cell-head">
+          <span class="month-day-num tabular">${dt.getDate()}</span>
+          ${extraCount > 0 ? `<span class="month-more tabular">+${extraCount}</span>` : ''}
         </div>
-      </div>
+        <div class="month-cell-events ${densityCls}">
+          ${dayEvents.slice(0, maxShow).map((ev) => {
+            const { toneClass, borderStyle } = getEventToneAttrs(ev);
+            return `
+              <div class="month-pill${toneClass ? ` ${toneClass}` : ''}"${borderStyle}>
+                ${escapeHtml(ev.title)}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </button>
     `);
   }
 
-  return `<div class="month-grid">${cells.join('')}</div>`;
-}
-
-export function renderWeekView(cursorDate, events = []) {
-  const startOfWeek = new Date(cursorDate);
-  startOfWeek.setDate(cursorDate.getDate() - cursorDate.getDay());
-
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(startOfWeek);
-    d.setDate(startOfWeek.getDate() + i);
-    return { date: d, key: toDateKey(d) };
-  });
-
-  const byDate = new Map(days.map((d) => [d.key, { allDay: [], timed: [] }]));
-  for (const ev of events) {
-    const key = parseEventDateKey(ev);
-    const bucket = byDate.get(key);
-    if (!bucket) continue;
-    if (ev.allDay) bucket.allDay.push(ev);
-    else bucket.timed.push(ev);
-  }
-
-  const columnsHtml = days
-    .map(({ date, key }) => {
-      const bucket = byDate.get(key);
-      const allDayHtml = bucket.allDay
-        .map((ev) => {
-          const { toneClass, inlineStyle } = getEventTonePresentation(ev);
-          return `
-            <button
-              type="button"
-              class="day-allday-pill ${toneClass}"${inlineStyle}
-              data-event-id="${escapeHtml(ev.id || '')}"
-            >
-              ${escapeHtml(ev.title || '(無標題)')}
-            </button>
-          `;
-        })
-        .join('');
-
-      const timedHtml = bucket.timed
-        .map((ev) => {
-          const { toneClass, inlineStyle } = getEventTonePresentation(ev);
-          const { topPx, heightPx } = computeTimedGeometry(ev);
-          const posStyle = `top:${topPx}px;height:${heightPx}px;`;
-          const mergedStyle = inlineStyle
-            ? ` style="${posStyle}${inlineStyle.slice(8, -1)}"`
-            : ` style="${posStyle}"`;
-
-          return `
-            <button
-              type="button"
-              class="week-ev-card ${toneClass}"${mergedStyle}
-              data-event-id="${escapeHtml(ev.id || '')}"
-            >
-              <span class="ev-time">${escapeHtml(formatTimeRange(ev))}</span>
-              <span class="ev-title">${escapeHtml(ev.title || '(無標題)')}</span>
-            </button>
-          `;
-        })
-        .join('');
-
-      return `
-        <div class="week-col" data-date-key="${key}">
-          <div class="week-col-header">${date.getMonth() + 1}/${date.getDate()}</div>
-          <div class="week-col-allday">${allDayHtml}</div>
-          <div class="week-col-timed">${timedHtml}</div>
-        </div>
-      `;
-    })
-    .join('');
-
-  return `<div class="week-grid">${columnsHtml}</div>`;
-}
-
-export function renderDayView(cursorDate, events = []) {
-  const targetKey = toDateKey(cursorDate);
-  const dayEvents = events.filter((ev) => parseEventDateKey(ev) === targetKey);
-  const allDay = dayEvents.filter((ev) => ev.allDay);
-  const timed = dayEvents.filter((ev) => !ev.allDay);
-
-  const allDayHtml = allDay
-    .map((ev) => {
-      const { toneClass, inlineStyle } = getEventTonePresentation(ev);
-      return `
-        <button
-          type="button"
-          class="day-allday-pill ${toneClass}"${inlineStyle}
-          data-event-id="${escapeHtml(ev.id || '')}"
-        >
-          ${escapeHtml(ev.title || '(無標題)')}
-        </button>
-      `;
-    })
-    .join('');
-
-  const timedHtml = timed
-    .map((ev) => {
-      const { toneClass, inlineStyle } = getEventTonePresentation(ev);
-      const { topPx, heightPx } = computeTimedGeometry(ev);
-      const posStyle = `top:${topPx}px;height:${heightPx}px;`;
-      const mergedStyle = inlineStyle
-        ? ` style="${posStyle}${inlineStyle.slice(8, -1)}"`
-        : ` style="${posStyle}"`;
-
-      return `
-        <button
-          type="button"
-          class="day-event-card ${toneClass}"${mergedStyle}
-          data-event-id="${escapeHtml(ev.id || '')}"
-        >
-          <span class="ev-time">${escapeHtml(formatTimeRange(ev))}</span>
-          <span class="ev-title">${escapeHtml(ev.title || '(無標題)')}</span>
-          ${ev.location ? `<span class="ev-location">${escapeHtml(ev.location)}</span>` : ''}
-        </button>
-      `;
-    })
-    .join('');
-
   return `
-    <div class="day-view" data-date-key="${targetKey}">
-      <div class="day-allday-strip">${allDayHtml}</div>
-      <div class="day-timeline">${timedHtml}</div>
+    <div class="card month-grid-wrap month-full">
+      <div class="month-weekdays">
+        <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+      </div>
+      <div class="month-grid" style="--month-rows: ${rowCount}">${cells.join('')}</div>
     </div>
   `;
 }
 
-export function renderEventDetailCard(ev) {
-  if (!ev) return '';
-  const { toneClass, inlineStyle } = getEventTonePresentation(ev);
-  const metaItems = [
-    formatTimeRange(ev),
-    ev.calendarName || '',
-    ev.accountLabel || '',
-    ev.location || '',
-  ].filter(Boolean);
+function renderWeekLayout(cursor, todayYmd, events) {
+  const monday = getMondayOfWeek(cursor);
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const dt = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+    const ymd = formatYmd(dt);
+    const dayEvents = getEventsForDay(events, ymd);
+    const dowNames = ['日', '一', '二', '三', '四', '五', '六'];
+    days.push(`
+      <div class="week-col card ${ymd === todayYmd ? 'is-today' : ''}">
+        <div class="week-col-head">
+          <span class="week-col-dow">週${dowNames[dt.getDay()]}</span>
+          <span class="week-col-date tabular">${dt.getMonth() + 1}/${dt.getDate()}</span>
+        </div>
+        <div class="week-col-body">
+          ${dayEvents.length
+            ? dayEvents.map((ev) => {
+                const t = ev.isAllDay ? '全天' : formatHm(ev.start);
+                const { toneClass, borderStyle } = getEventToneAttrs(ev);
+                return `
+                  <button type="button" class="week-ev-card${toneClass ? ` ${toneClass}` : ''}" data-event-id="${escapeHtml(ev.id)}"${borderStyle}>
+                    <span class="week-ev-time tabular">${escapeHtml(t)}</span>
+                    <span class="week-ev-title">${escapeHtml(ev.title)}</span>
+                  </button>
+                `;
+              }).join('')
+            : '<div class="week-ev-empty">無行程</div>'}
+        </div>
+      </div>
+    `);
+  }
+  return `<div class="week-grid-7">${days.join('')}</div>`;
+}
 
-  const metaHtml = metaItems
-    .map((item) => `<span class="ev-meta-item">${escapeHtml(item)}</span>`)
-    .join('');
+function renderDayLayout(cursor, events, nowDate) {
+  const ymd = formatYmd(cursor);
+  const dayEvents = getEventsForDay(events, ymd);
+  const allDay = dayEvents.filter((e) => e.isAllDay);
+  const timed = dayEvents.filter((e) => !e.isAllDay);
+  const nowMs = nowDate.getTime();
 
   return `
-    <article class="detail-event-card ${toneClass}"${inlineStyle} data-event-id="${escapeHtml(ev.id || '')}">
-      <h3 class="detail-event-title">${escapeHtml(ev.title || '(無標題)')}</h3>
-      <div class="ev-meta">${metaHtml}</div>
-      ${ev.description ? `<p class="detail-event-desc">${escapeHtml(ev.description)}</p>` : ''}
-    </article>
+    <div class="card day-view-wrap">
+      ${allDay.length ? `
+        <div class="day-allday-bar">
+          <span class="day-allday-label">全天</span>
+          <div class="day-allday-list">
+            ${allDay.map((ev) => {
+              const { toneClass, borderStyle } = getEventToneAttrs(ev);
+              return `
+                <button type="button" class="day-allday-pill${toneClass ? ` ${toneClass}` : ''}" data-event-id="${escapeHtml(ev.id)}"${borderStyle}>
+                  ${escapeHtml(ev.title)}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="day-timeline">
+        ${timed.length
+          ? timed.map((ev) => {
+              const sMs = new Date(ev.start).getTime();
+              const eMs = new Date(ev.end).getTime();
+              const isNow = nowMs >= sMs && nowMs < eMs;
+              const isSoon = !isNow && nowMs >= sMs - 10 * 60 * 1000 && nowMs < sMs;
+              const badge = isNow
+                ? `進行中 · 剩 ${Math.max(1, Math.ceil((eMs - nowMs) / 60000))} 分鐘`
+                : isSoon
+                  ? `${Math.max(1, Math.ceil((sMs - nowMs) / 60000))} 分鐘後開始`
+                  : '';
+              const { toneClass, borderStyle } = getEventToneAttrs(ev);
+              return `
+                <button type="button" class="day-event-card ${isNow ? 'is-now' : ''} ${isSoon ? 'is-soon' : ''}${toneClass ? ` ${toneClass}` : ''}" data-event-id="${escapeHtml(ev.id)}"${borderStyle}>
+                  <div class="day-ev-top">
+                    <span class="day-ev-time tabular">${escapeHtml(formatHm(ev.start))} – ${escapeHtml(formatHm(ev.end))}</span>
+                    <span class="day-ev-cal">${escapeHtml(ev.calendarName || '')}</span>
+                    ${badge ? `<span class="status-pill is-active">${escapeHtml(badge)}</span>` : ''}
+                  </div>
+                  <div class="day-ev-title">${escapeHtml(ev.title)}</div>
+                  ${ev.location ? `<div class="day-ev-meta">${ICONS.mapPin} ${escapeHtml(ev.location)}</div>` : ''}
+                  ${ev.description ? `<div class="day-ev-desc">${escapeHtml(ev.description)}</div>` : ''}
+                </button>
+              `;
+            }).join('')
+          : `<div class="empty-state">${allDay.length ? '今日無其他時段行程' : '當日無排定行程'}</div>`}
+      </div>
+    </div>
   `;
 }
 
-export function renderCalendarView(container, state, options = {}) {
-  if (!container) return;
-  const {
-    mode = 'month',
-    cursorDate = new Date(),
-    hiddenCalendarIds = new Set(),
-    selectedEvent = null,
-  } = options;
+function getEventsForDay(events, ymd) {
+  return events.filter((ev) => {
+    if (ev.isAllDay) {
+      const s = ev.start.slice(0, 10);
+      const e = ev.end.slice(0, 10);
+      return ymd >= s && ymd < e;
+    }
+    return formatYmd(new Date(ev.start)) === ymd;
+  });
+}
 
-  const calendars = state?.personal?.calendars || [];
-  const allEvents = state?.personal?.events || [];
-  const visibleEvents = allEvents.filter((ev) => !hiddenCalendarIds.has(ev.calendarId));
+function formatWeekRangeLabel(monday) {
+  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+  return `${monday.getMonth() + 1}/${monday.getDate()} – ${sunday.getMonth() + 1}/${sunday.getDate()}`;
+}
 
-  let bodyHtml = '';
-  if (mode === 'week') {
-    bodyHtml = renderWeekView(cursorDate, visibleEvents);
-  } else if (mode === 'day') {
-    bodyHtml = renderDayView(cursorDate, visibleEvents);
-  } else {
-    bodyHtml = renderMonthView(cursorDate, visibleEvents);
-  }
-
-  container.innerHTML = `
-    ${renderCalendarFilterRow(calendars, hiddenCalendarIds)}
-    <div class="cal-body">${bodyHtml}</div>
-    ${selectedEvent ? `<div class="cal-detail-slot">${renderEventDetailCard(selectedEvent)}</div>` : ''}
-  `;
+function formatHm(isoStr) {
+  const d = new Date(isoStr);
+  if (isNaN(d.getTime())) return '';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}

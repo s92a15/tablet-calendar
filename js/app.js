@@ -245,9 +245,12 @@ const actions = {
     } else {
       body.innerHTML = dayEvents.map((ev) => {
         const t = ev.isAllDay ? '全天' : `${formatHm(ev.start)}–${formatHm(ev.end)}`;
+        const toneCls = ev.accountColorKey ? `acct-tone-${escapeHtml(ev.accountColorKey)}` : '';
+        const borderStyle = ev.accountColorKey ? '' : ` style="border-left: 4px solid ${escapeHtml(ev.calendarColor || 'var(--color-accent)')}"`;
+        const acctTag = ev.accountLabel ? ` <span class="cal-acct-tag ${toneCls}">${escapeHtml(ev.accountLabel)}</span>` : '';
         return `
-          <div class="detail-event-card" style="border-left: 4px solid ${escapeHtml(ev.calendarColor || 'var(--color-accent)')}">
-            <div class="tabular"><strong>${escapeHtml(t)}</strong> · ${escapeHtml(ev.calendarName || '')}</div>
+          <div class="detail-event-card ${toneCls}"${borderStyle}>
+            <div class="tabular"><strong>${escapeHtml(t)}</strong> ${escapeHtml(ev.calendarName || '')}${acctTag}</div>
             <div><strong>${escapeHtml(ev.title)}</strong></div>
             ${ev.location ? `<div class="auth-status-text">地點：${escapeHtml(ev.location)}</div>` : ''}
             ${ev.description ? `<div class="auth-status-text">${escapeHtml(ev.description)}</div>` : ''}
@@ -265,6 +268,7 @@ const actions = {
     const timeStr = ev.isAllDay ? '全天行程' : `${formatYmd(new Date(ev.start))} ${formatHm(ev.start)} – ${formatHm(ev.end)}`;
     body.innerHTML = `
       <div class="detail-meta">
+        ${ev.accountEmail ? `<div><strong>帳號：</strong>${escapeHtml(ev.accountLabel || ev.accountEmail)}（${escapeHtml(ev.accountEmail)}）</div>` : ''}
         <div><strong>日曆：</strong>${escapeHtml(ev.calendarName || '')}</div>
         <div class="tabular"><strong>時間：</strong>${escapeHtml(timeStr)}</div>
         ${ev.location ? `<div><strong>地點：</strong>${escapeHtml(ev.location)}</div>` : ''}
@@ -676,32 +680,35 @@ function refreshSettingsGoogleStatus() {
   if (!listEl) return;
   const accounts = getGoogleAccounts();
   if (!accounts.length) {
-    listEl.innerHTML = '<div class="auth-status-text">尚未登入任何 Google 帳號，請點擊右上方「+ 新增 Google 帳號」。</div>';
+    listEl.innerHTML = '<div class="acct-list-empty">尚未登入任何 Google 帳號，請點擊右上方「+ 新增 Google 帳號」。</div>';
     return;
   }
 
   listEl.innerHTML = accounts.map((acc) => {
     const valid = isAccountSessionValid(acc);
+    const toneKey = /^[1-6]$/.test(String(acc.colorKey || '')) ? String(acc.colorKey) : '1';
     const swatches = ACCOUNT_COLOR_KEYS.map((k) => `
-      <button type="button" class="acct-swatch-btn ${acc.colorKey === k ? 'is-selected' : ''}" data-acct-color="${k}" data-acct-email="${escapeHtml(acc.email)}" aria-label="色系 ${k}" style="background-color: var(--acct-${k}-bar)"></button>
+      <button type="button" class="acct-swatch-btn ${toneKey === k ? 'is-selected' : ''}" data-color-key="${k}" data-acct-color="${k}" data-acct-email="${escapeHtml(acc.email)}" aria-label="色系 ${k}"></button>
     `).join('');
 
     return `
-      <div class="acct-row" data-acct-row="${escapeHtml(acc.email)}">
-        <div class="acct-row-top">
-          <div class="acct-identity">
-            <input type="text" class="input-field acct-label-input" data-acct-label="${escapeHtml(acc.email)}" value="${escapeHtml(acc.label || '')}" placeholder="帳號別名" aria-label="帳號別名" />
-            <span class="acct-email">${escapeHtml(acc.email)}</span>
-            ${acc.isPrimary ? '<span class="status-pill is-active">主帳號</span>' : ''}
-            ${!valid ? '<span class="status-pill">已過期</span>' : ''}
+      <div class="acct-row acct-tone-${toneKey}" data-acct-row="${escapeHtml(acc.email)}">
+        <div class="acct-row-head">
+          <div class="acct-row-identity">
+            <span class="acct-row-email">${escapeHtml(acc.email)}</span>
+            ${acc.isPrimary ? '<span class="acct-badge acct-badge--primary">主帳號</span>' : ''}
+            <span class="acct-badge ${valid ? 'acct-badge--ok' : 'acct-badge--expired'}">${valid ? '已連線' : '已過期'}</span>
           </div>
-          <div class="btn-group">
-            ${!acc.isPrimary ? `<button type="button" class="btn btn-sm" data-acct-primary="${escapeHtml(acc.email)}">設為主帳號</button>` : ''}
-            ${!valid ? `<button type="button" class="btn btn-sm btn-primary" data-acct-reauth="${escapeHtml(acc.email)}">重新登入</button>` : ''}
-            <button type="button" class="btn btn-sm" data-acct-remove="${escapeHtml(acc.email)}">移除</button>
+          <div class="acct-row-actions">
+            ${!acc.isPrimary ? `<button type="button" class="acct-action-btn" data-acct-primary="${escapeHtml(acc.email)}">設為主帳號</button>` : ''}
+            ${!valid ? `<button type="button" class="acct-action-btn acct-action-btn--warn" data-acct-reauth="${escapeHtml(acc.email)}">重新登入</button>` : ''}
+            <button type="button" class="acct-action-btn acct-action-btn--danger" data-acct-remove="${escapeHtml(acc.email)}">移除</button>
           </div>
         </div>
-        <div class="acct-swatches" role="group" aria-label="帳號顏色">${swatches}</div>
+        <div class="acct-row-controls">
+          <input type="text" class="acct-alias-input" data-acct-label="${escapeHtml(acc.email)}" value="${escapeHtml(acc.label || '')}" placeholder="帳號別名" aria-label="帳號別名" />
+          <div class="acct-swatches" role="group" aria-label="帳號顏色">${swatches}</div>
+        </div>
       </div>
     `;
   }).join('');

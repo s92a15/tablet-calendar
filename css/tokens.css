@@ -98,11 +98,6 @@
   --shadow-lift: 0 8px 20px -6px oklch(20% 0.01 35 / 0.12);
   --shadow-dialog: 0 20px 48px -12px oklch(15% 0.01 35 / 0.28);
 
-  4.5
-:
-1
-≥4.5:1 contrast between --acct-N-ink and --acct-N-bg.
-
   /* Account Palettes */
   /* Supporting semantic tokens for multi-account UI (keep if not already defined) */
   --acct-surface: oklch(0.99 0.004 250);

@@ -2045,3 +2045,4 @@ body.is-kiosk .today-right .panel-head:first-child {
 
 .acct-swatch-btn.is-selected {
   box-shadow: 0 0 0 2px var(--acct-ring-offset), 0 0 0 4px var(--swatch-bar);
+}
