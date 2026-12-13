@@ -104,16 +104,22 @@ function renderMonthLayout(cursor, todayYmd, selectedYmd, events) {
     const isToday = ymd === todayYmd;
     const isSelected = ymd === selectedYmd;
 
+    const maxShow = dayEvents.length <= 2 ? 2 : 2;
+    const extraCount = dayEvents.length > maxShow ? dayEvents.length - maxShow : 0;
+    const densityCls = dayEvents.length === 1 ? 'is-single' : (dayEvents.length >= 2 ? 'is-multi' : '');
+
     cells.push(`
       <button type="button" class="month-cell ${isOtherMonth ? 'is-muted' : ''} ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''}" data-select-ymd="${ymd}">
-        <span class="month-day-num tabular">${dt.getDate()}</span>
-        <div class="month-cell-events">
-          ${dayEvents.slice(0, 3).map((ev) => `
+        <div class="month-cell-head">
+          <span class="month-day-num tabular">${dt.getDate()}</span>
+          ${extraCount > 0 ? `<span class="month-more tabular">+${extraCount}</span>` : ''}
+        </div>
+        <div class="month-cell-events ${densityCls}">
+          ${dayEvents.slice(0, maxShow).map((ev) => `
             <div class="month-pill" style="border-left-color: ${escapeHtml(ev.calendarColor || 'var(--color-accent)')}">
               ${escapeHtml(ev.title)}
             </div>
           `).join('')}
-          ${dayEvents.length > 3 ? `<div class="month-more">+${dayEvents.length - 3}</div>` : ''}
         </div>
       </button>
     `);
