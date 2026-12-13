@@ -369,6 +369,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  row-gap: var(--space-xs);
   gap: var(--space-sm);
 }
 
@@ -391,6 +393,22 @@
 .live-time {
   font-size: 14px;
   color: var(--color-muted);
+}
+
+.live-card .status-pill {
+  font-size: calc(var(--subject-size) * 0.68 * var(--live-scale, 1));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  padding: var(--space-xs) var(--space-md);
+}
+
+.live-card .live-time {
+  font-size: calc(var(--subject-size) * 0.72 * var(--live-scale, 1));
+  font-weight: 700;
+  color: var(--color-ink);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
 .live-subject-row {
@@ -435,9 +453,27 @@
 }
 
 .live-next-heading {
-  font-size: calc(14px * var(--live-scale, 1));
-  font-weight: 600;
-  color: var(--color-muted);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  font-size: calc(var(--subject-size) * 0.62 * var(--live-scale, 1));
+  font-weight: 700;
+  color: var(--color-ink);
+  line-height: 1.25;
+}
+
+.live-next-period {
+  color: var(--color-accent-2);
+}
+
+.live-next-time {
+  color: var(--color-ink);
+}
+
+.live-card .swap-badge {
+  font-size: calc(13px * var(--live-scale, 1));
 }
 
 .live-countdown.is-soon {
@@ -487,7 +523,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-sm);
-  font-size: 13px;
+  font-size: calc(14px * var(--live-scale, 1));
   color: var(--color-muted);
   margin-top: auto;
 }

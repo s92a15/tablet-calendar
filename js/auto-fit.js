@@ -33,7 +33,7 @@ function fitTodayPage() {
     binarySearchScale(
       () => liveCard.scrollHeight <= liveCard.clientHeight + 1 && liveCard.scrollWidth <= liveCard.clientWidth + 1,
       (v) => liveCard.style.setProperty('--live-scale', v.toFixed(3)),
-      0.85,
+      0.68,
       2.1
     );
   }

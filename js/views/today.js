@@ -172,7 +172,7 @@ function renderLiveLessonCard(live, teacherName, timetable) {
         <span class="live-time tabular">${escapeHtml(live.timeStr)}</span>
       </div>
       ${nl ? `
-        <div class="live-next-heading">下一堂 ${escapeHtml(live.nextTeachingPeriod)} <span class="tabular">${escapeHtml(live.nextTeachingTimeStr || '')}</span></div>
+        <div class="live-next-heading"><span class="live-next-period">下一堂 ${escapeHtml(live.nextTeachingPeriod)}</span>${live.nextTeachingTimeStr ? `<span class="live-next-time tabular">${escapeHtml(live.nextTeachingTimeStr)}</span>` : ''}</div>
         <div class="live-subject-row">
           <span class="class-badge class-badge--hero cat-bg-${nextCat}">${escapeHtml(nl.className)}</span>
           <div class="live-subject">${escapeHtml(nl.subject)}</div>

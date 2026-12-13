@@ -2,6 +2,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import {
   scanPlatformsFromRects,
@@ -289,4 +291,22 @@ test('pickNextScenario enforces anti-repetition, toy diversity, and context boos
   assert.ok(urgentHits > 60, `expected event_nudger boost under hasUrgentEvent, got ${urgentHits}/${trials}`);
   assert.ok(restHits > 55, `expected power_nap boost under isRestTime, got ${restHits}/${trials}`);
   assert.ok(clockHits > 45, `expected clock_watcher boost under activePage=0, got ${clockHits}/${trials}`);
+});
+
+test('pet-overlay SPRITE_NAMES exist on disk and all SCENARIO_DEFS + happy_hop are handled', () => {
+  const overlaySrc = fs.readFileSync(path.resolve('js/pet-overlay.js'), 'utf8');
+  const match = overlaySrc.match(/const SPRITE_NAMES = \[([\s\S]*?)\];/);
+  assert.ok(match, 'SPRITE_NAMES array should exist in js/pet-overlay.js');
+  const names = [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.equal(names.length, 44);
+  for (const name of names) {
+    assert.ok(
+      fs.existsSync(path.resolve('assets/pet/sprites', `${name}.webp`)),
+      `missing sprite asset: assets/pet/sprites/${name}.webp`
+    );
+  }
+  for (const def of SCENARIO_DEFS) {
+    assert.ok(overlaySrc.includes(`'${def.id}'`) || overlaySrc.includes(`"${def.id}"`), `missing scenario handler: ${def.id}`);
+  }
+  assert.ok(overlaySrc.includes("'happy_hop'"), 'missing happy_hop click handler');
 });

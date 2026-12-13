@@ -26,20 +26,42 @@ const SPRITE_NAMES = [
   'doze_nod',
   'sleep_curl',
   'eat_bow',
+  'eat_1',
   'drink_lap',
+  'drink_1',
   'catnip_roll_1',
   'catnip_roll_2',
+  'catnip_0',
+  'catnip_1',
   'groom_lick',
   'fourth_wall',
   'yarn_ball',
   'plush_fish',
+  'plush_0',
+  'plush_1',
   'feather_wand',
+  'wand_0',
+  'wand_1',
   'cat_wheel',
+  'wheel_0',
+  'wheel_1',
+  'wheel_2',
+  'wheel_3',
   'cardboard_box',
+  'box_0',
+  'box_1',
+  'box_2',
+  'box_3',
   'catnip_pot',
   'food_bowl',
   'water_bowl',
+  'glass_walk_0',
+  'glass_walk_1',
+  'glass_tap_0',
+  'glass_tap_1',
 ];
+
+const WALK_CYCLE = ['walk_0', 'walk_1', 'walk_2', 'walk_3'];
 
 const DEFAULT_DURATIONS = {
   ledge_tour: 8.5,
@@ -64,13 +86,17 @@ const PET_HEIGHT = 118;
 const PET_HALF_W = PET_WIDTH / 2;
 const SCENE_WIDTH = 162;
 const SCENE_HEIGHT = 162;
-const GRAVITY = 1350;
+const GRAVITY = 1450;
 const WALK_SPEED = 118;
 const SPRINT_SPEED = 192;
 const FOURTH_WALL_SCALE = 2.1;
 const RESCAN_INTERVAL = 0.65;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function randRange(min, max) {
+  return min + Math.random() * (max - min);
+}
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -198,7 +224,7 @@ function normalizePlatform(raw, index, vw, vh) {
     width,
     height: Math.max(6, bottom - top),
     centerX: left + width / 2,
-    isFloor: Boolean(raw.isFloor || top >= vh - 16),
+    isFloor: Boolean(raw.kind === 'floor' || raw.id === 'floor' || raw.isFloor || top >= vh - 16),
   };
 }
 
@@ -308,7 +334,7 @@ export function createPetOverlay({
   let scenario = null;
   let navQueue = [];
   let activeJump = null;
-  let idleCooldown = 0.8;
+  let idleCooldown = 0.5;
 
   function syncToggleButton() {
     const btn = document.getElementById('petToggleBtn');
@@ -374,7 +400,7 @@ export function createPetOverlay({
         if (!el || el.closest('#petStage')) continue;
         const rect = el.getBoundingClientRect();
         if (rect.width < 56 || rect.height < 14) continue;
-        if (rect.bottom < 40 || rect.top > viewport.height - 10) continue;
+        if (rect.top < PET_HEIGHT + 8 || rect.top > viewport.height - 10) continue;
         if (rect.right < 20 || rect.left > viewport.width - 20) continue;
 
         const cs = window.getComputedStyle(el);
@@ -388,6 +414,13 @@ export function createPetOverlay({
 
         rawRects.push({
           id: el.id || `card_${idx}`,
+          kind: el.classList.contains('clock-card')
+            ? 'clock-card'
+            : el.classList.contains('live-card')
+              ? 'live-card'
+              : el.classList.contains('event-row')
+                ? 'event-row'
+                : 'card',
           left: clippedLeft,
           right: clippedRight,
           top: rect.top,
@@ -401,7 +434,7 @@ export function createPetOverlay({
 
     let scanned = [];
     try {
-      const result = scanPlatformsFromRects(rawRects, viewport);
+      const result = scanPlatformsFromRects(rawRects, viewport.width, viewport.height, PET_HEIGHT);
       if (Array.isArray(result)) {
         scanned = result
           .map((p, i) => normalizePlatform(p, i, viewport.width, viewport.height))
@@ -508,8 +541,9 @@ export function createPetOverlay({
         : prop.y - prop.height;
 
     const origin = prop.anchor === 'top' ? '50% 0%' : '50% 50%';
+    const deg = Number.isFinite(prop.rotation) ? prop.rotation * (180 / Math.PI) : 0;
     prop.el.style.transformOrigin = origin;
-    prop.el.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) rotate(${prop.rotation.toFixed(2)}deg) scale(${prop.scaleX}, ${prop.scaleY})`;
+    prop.el.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) rotate(${deg.toFixed(2)}deg) scale(${prop.scaleX}, ${prop.scaleY})`;
   }
 
   function removeProp(prop) {
@@ -572,8 +606,8 @@ export function createPetOverlay({
   function spawnPawprint(x, y, angle = 0) {
     const el = document.createElement('span');
     el.className = 'pet-pawprint';
-    el.style.setProperty('--pet-paw-x', `${(x - 23).toFixed(1)}px`);
-    el.style.setProperty('--pet-paw-y', `${(y - 23).toFixed(1)}px`);
+    el.style.setProperty('--pet-px', `${(x - 23).toFixed(1)}px`);
+    el.style.setProperty('--pet-py', `${(y - 23).toFixed(1)}px`);
     el.style.setProperty('--pet-paw-rot', `${angle.toFixed(1)}deg`);
     el.appendChild(createPawprintSvg());
     stageEl.appendChild(el);
@@ -608,11 +642,7 @@ export function createPetOverlay({
   function computeJumpSolution(fromX, fromY, toX, toY) {
     let solved = null;
     try {
-      solved = solveParabolicJump(
-        { x: fromX, y: fromY },
-        { x: toX, y: toY },
-        { gravity: GRAVITY, maxApex: 130, minDuration: 0.34, maxDuration: 0.88 }
-      );
+      solved = solveParabolicJump(fromX, fromY, toX, toY, GRAVITY, 880);
     } catch {
       solved = null;
     }
@@ -650,12 +680,7 @@ export function createPetOverlay({
 
     let rawPath = null;
     try {
-      rawPath = planLedgePath(
-        platforms,
-        startPlat ? startPlat.id : null,
-        goalPlat.id,
-        { maxJumpHeight: 260, maxJumpDist: 420 }
-      );
+      rawPath = planLedgePath(startPlat, goalPlat, platforms, GRAVITY, 880);
     } catch {
       rawPath = null;
     }
@@ -744,11 +769,10 @@ export function createPetOverlay({
   }
 
   function stepPhysicsBody(dt) {
-    const bounds = { width: viewport.width, height: viewport.height };
     const prevX = body.x;
     const prevY = body.y;
     try {
-      const next = stepBodyPhysics(body, dt, platforms, bounds);
+      const next = stepBodyPhysics(body, platforms, viewport.width, viewport.height, dt);
       if (next && typeof next === 'object') {
         if (Number.isFinite(next.x)) body.x = next.x;
         if (Number.isFinite(next.y)) body.y = next.y;
@@ -781,85 +805,13 @@ export function createPetOverlay({
 
   function stepPhysicsProp(prop, dt) {
     if (!prop || prop.removed) return;
-    const bounds = { width: viewport.width, height: viewport.height };
-    const prevX = prop.x;
-    const prevY = prop.y;
-    const prevRot = prop.rotation;
-
     try {
-      const next = stepPropPhysics(prop, dt, platforms, bounds);
-      if (next && typeof next === 'object') {
-        if (Number.isFinite(next.x)) prop.x = next.x;
-        if (Number.isFinite(next.y)) prop.y = next.y;
-        if (Number.isFinite(next.vx)) prop.vx = next.vx;
-        if (Number.isFinite(next.vy)) prop.vy = next.vy;
-        if (Number.isFinite(next.rotation)) prop.rotation = next.rotation;
-        if (typeof next.onGround === 'boolean') prop.onGround = next.onGround;
-        if (typeof next.grounded === 'boolean') prop.grounded = next.grounded;
-        if (next.platformId) prop.platformId = next.platformId;
-      }
+      stepPropPhysics(prop, platforms, viewport.width, viewport.height, dt);
     } catch {
       prop.vy += prop.gravity * dt;
       prop.x += prop.vx * dt;
       prop.y += prop.vy * dt;
     }
-
-    if (prop.x === prevX && prop.y === prevY && (Math.abs(prop.vx) > 0.5 || Math.abs(prop.vy) > 0.5)) {
-      prop.vy += prop.gravity * dt;
-      prop.x += prop.vx * dt;
-      prop.y += prop.vy * dt;
-    }
-
-    // Platform collision safety for bouncing/rolling props
-    let landed = false;
-    if (prop.vy >= 0) {
-      for (const p of platforms) {
-        if (prop.x >= p.left - prop.radius * 0.5 && prop.x <= p.right + prop.radius * 0.5) {
-          if (prevY <= p.top + 8 && prop.y >= p.top) {
-            prop.y = p.top;
-            if (Math.abs(prop.vy) > 65) {
-              prop.vy = -prop.vy * prop.restitution;
-            } else {
-              prop.vy = 0;
-              prop.onGround = true;
-              prop.grounded = true;
-              prop.platformId = p.id;
-            }
-            prop.vx *= Math.pow(prop.friction, dt * 60);
-            landed = true;
-            break;
-          }
-        }
-      }
-    }
-
-    if (!landed && prop.y >= viewport.height - 6) {
-      prop.y = viewport.height - 6;
-      if (Math.abs(prop.vy) > 65) {
-        prop.vy = -prop.vy * prop.restitution;
-      } else {
-        prop.vy = 0;
-        prop.onGround = true;
-        prop.grounded = true;
-        prop.platformId = '__floor__';
-      }
-      prop.vx *= Math.pow(prop.friction, dt * 60);
-    }
-
-    const minX = prop.radius + 6;
-    const maxX = viewport.width - prop.radius - 6;
-    if (prop.x < minX) {
-      prop.x = minX;
-      prop.vx = Math.abs(prop.vx) * prop.restitution;
-    } else if (prop.x > maxX) {
-      prop.x = maxX;
-      prop.vx = -Math.abs(prop.vx) * prop.restitution;
-    }
-
-    if (prop.rotation === prevRot && Math.abs(prop.vx) > 2) {
-      prop.rotation += ((prop.vx * dt) / Math.max(10, prop.radius)) * (180 / Math.PI);
-    }
-
     renderProp(prop);
   }
 
@@ -867,7 +819,11 @@ export function createPetOverlay({
     if (!activeJump) return false;
 
     activeJump.elapsed += dt;
-    stepPhysicsBody(dt);
+    body.vy += (activeJump.gravity || GRAVITY) * dt;
+    body.x = clamp(body.x + body.vx * dt, PET_HALF_W * 0.5, viewport.width - PET_HALF_W * 0.5);
+    body.y += body.vy * dt;
+    body.onGround = false;
+    body.grounded = false;
 
     const targetPlat = getPlatformById(activeJump.targetPlatformId) || getFloorPlatform();
     const t = activeJump.elapsed / Math.max(0.1, activeJump.duration);
@@ -992,10 +948,10 @@ export function createPetOverlay({
     return getFloorPlatform();
   }
 
-  function pickWidePlatform(minWidth = 115) {
+  function pickWidePlatform(minWidth = 115, minTop = SCENE_HEIGHT + 8) {
     const curr = getCurrentPlatform();
-    if (curr && curr.width >= minWidth) return curr;
-    const wide = platforms.filter((p) => p.width >= minWidth);
+    if (curr && curr.width >= minWidth && curr.top >= minTop) return curr;
+    const wide = platforms.filter((p) => p.width >= minWidth && p.top >= minTop);
     if (wide.length > 0) {
       return wide[Math.floor(Math.random() * wide.length)];
     }
@@ -1057,20 +1013,288 @@ export function createPetOverlay({
       data: {},
     };
 
-    if (id === 'ledge_tour' || id === 'card_hop' || id === 'roam') {
+    if (id === 'ledge_tour' || id === 'card_hop' || id === 'roam' || id === 'roam_explore') {
       const target = pickOtherPlatform(false, 64);
       queueMultiHopNavigation(target);
       scenario.data.hopsRemaining = platforms.length > 2 ? 2 : 1;
       scenario.stage = 'hopping';
       return;
     }
+
+    if (id === 'clock_watcher') {
+      const clockPlat = platforms.find((p) => p.kind === 'clock-card' && p.top >= PET_HEIGHT + 8)
+        || platforms.find((p) => !p.isFloor && p.top >= PET_HEIGHT + 8)
+        || getFloorPlatform();
+      if (getCurrentPlatform()?.id !== clockPlat.id) {
+        queueMultiHopNavigation(clockPlat, clockPlat.centerX);
+      }
+      scenario.stage = 'approach';
+      return;
+    }
+
+    if (id === 'event_nudger') {
+      const evPlat = platforms.find((p) => p.kind === 'event-row' || p.kind === 'live-card') || pickElevatedPlatform(90) || getFloorPlatform();
+      if (getCurrentPlatform()?.id !== evPlat.id) {
+        queueMultiHopNavigation(evPlat, evPlat.centerX);
+      }
+      scenario.stage = 'approach';
+      return;
+    }
+
+    if (id === 'stare_into_void') {
+      scenario.data.total = randRange(15, 28);
+      scenario.data.blinkTimer = randRange(3, 6);
+      scenario.stage = 'stare';
+      setSprite('idle_sit');
+      return;
+    }
+
+    if (id === 'wheel_sprint') {
+      const plat = pickWidePlatform(140);
+      const center = clamp(plat.centerX, plat.left + 72, plat.right - 72);
+      if (getCurrentPlatform()?.id !== plat.id) {
+        queueMultiHopNavigation(plat, center);
+      }
+      scenario.stage = 'approach';
+      return;
+    }
+
+    if (id === 'yarn_chase') {
+      const floor = getFloorPlatform();
+      if (getCurrentPlatform()?.id !== floor.id) {
+        queueMultiHopNavigation(floor, floor.centerX);
+      }
+      scenario.stage = 'approach';
+      return;
+    }
+
+    if (id === 'yarn_ledge_drop') {
+      const elevated = pickElevatedPlatform(110);
+      if (!elevated) {
+        startScenario('yarn_chase');
+        return;
+      }
+      const dropRight = elevated.right < viewport.width - 70;
+      const edgeX = dropRight ? elevated.right - 38 : elevated.left + 38;
+      scenario.data.dropDir = dropRight ? 1 : -1;
+      scenario.data.edgeX = edgeX;
+      if (getCurrentPlatform()?.id !== elevated.id) {
+        queueMultiHopNavigation(elevated, edgeX);
+      }
+      scenario.stage = 'approach';
+      return;
+    }
+
+    if (id === 'feather_hunt' || id === 'box_fits_sits' || id === 'plush_cuddle_kick' || id === 'catnip_bliss' || id === 'snack_time' || id === 'water_break') {
+      const plat = pickWidePlatform(130);
+      if (getCurrentPlatform()?.id !== plat.id) {
+        queueMultiHopNavigation(plat, plat.centerX);
+      }
+      scenario.stage = 'approach';
+      return;
+    }
+
+    if (id === 'power_nap' || id === 'groom_break') {
+      scenario.stage = 'approach';
+      return;
+    }
+
+    if (id === 'fourth_wall_tap') {
+      const floor = getFloorPlatform();
+      const targetX = clamp(body.x, viewport.width * 0.25, viewport.width * 0.75);
+      if (getCurrentPlatform()?.id !== floor.id || Math.abs(body.x - targetX) > 24) {
+        queueMultiHopNavigation(floor, targetX);
+      }
+      scenario.stage = 'approach';
+      return;
+    }
+
+    if (id === 'happy_hop') {
+      const nextPlat = pickOtherPlatform(false, 60);
+      if (nextPlat && nextPlat.id !== getCurrentPlatform()?.id) {
+        startJumpToPlatform(nextPlat);
+      } else {
+        const curr = getCurrentPlatform() || getFloorPlatform();
+        const farX = body.x < curr.centerX ? curr.right - 44 : curr.left + 44;
+        startJumpToPlatform(curr, farX);
+      }
+      scenario.stage = 'hopping';
+      return;
+    }
+
+    scenario.stage = 'idle_fallback';
+    setSprite('idle_sit');
+  }
+
+  function chooseNextScenario() {
+    const extCtx = typeof getContext === 'function' ? (getContext() || {}) : {};
+    const elevatedCount = platforms.filter((p) => !p.isFloor).length;
+    const context = {
+      ...extCtx,
+      platformCount: platforms.length,
+      elevatedCount,
+      hasLedges: elevatedCount > 0,
+      viewportWidth: viewport.width,
+      viewportHeight: viewport.height,
+      reducedMotion,
+      recentScenarios: [...recentScenarios],
+      currentPlatform: getCurrentPlatform(),
+    };
+
+    let chosen = null;
+    try {
+      const picked = pickNextScenario(context, recentScenarios);
+      if (typeof picked === 'string') chosen = picked;
+      else if (picked && typeof picked === 'object' && picked.id) chosen = picked.id;
+    } catch {
+      chosen = null;
+    }
+
+    if (!chosen) {
+      const pool = [
+        'roam_explore',
+        'clock_watcher',
+        'event_nudger',
+        'stare_into_void',
+        'wheel_sprint',
+        'yarn_chase',
+        'yarn_ledge_drop',
+        'feather_hunt',
+        'box_fits_sits',
+        'plush_cuddle_kick',
+        'catnip_bliss',
+        'snack_time',
+        'water_break',
+        'power_nap',
+        'groom_break',
+        'fourth_wall_tap',
+      ].filter((sId) => !recentScenarios.slice(-2).includes(sId));
+      chosen = pool[Math.floor(Math.random() * pool.length)] || 'roam_explore';
+    }
+
+    startScenario(chosen);
   }
 
   function updateScenario(dt) {
-    if (!scenario) return;
+    if (!scenario) {
+      idleCooldown -= dt;
+      setSprite('idle_sit');
+      if (idleCooldown <= 0) {
+        chooseNextScenario();
+      }
+      return;
+    }
     const id = scenario.id;
     const data = scenario.data || (scenario.data = {});
+    scenario.elapsed += dt;
     scenario.phaseTime += dt;
+
+    if (scenario.elapsed > 450) {
+      finishScenario();
+      return;
+    }
+
+    // 1. Happy hop (click response)
+    if (id === 'happy_hop') {
+      if (stepActiveJump(dt)) {
+        scenario.phaseTime = 0;
+        return;
+      }
+      setSprite('idle_sit');
+      if (scenario.phaseTime >= 0.4) {
+        finishScenario();
+        idleCooldown = 0.6;
+      }
+      return;
+    }
+
+    // 2. Multi-hop & roam
+    if (id === 'ledge_tour' || id === 'card_hop' || id === 'roam' || id === 'roam_explore') {
+      if (scenario.stage === 'hopping') {
+        if (stepNavigation(dt)) {
+          scenario.phaseTime = 0;
+          return;
+        }
+        const curr = getCurrentPlatform();
+        data.strollTarget = curr
+          ? clamp(curr.centerX + (Math.random() > 0.5 ? 1 : -1) * Math.min(80, curr.width * 0.25), curr.left + 44, curr.right - 44)
+          : body.x;
+        scenario.stage = 'stroll';
+        scenario.phaseTime = 0;
+        return;
+      }
+      if (scenario.stage === 'stroll') {
+        const arrived = walkTowardX(data.strollTarget, dt, WALK_SPEED);
+        if (arrived || scenario.phaseTime > 3.5) {
+          scenario.stage = 'pause';
+          scenario.phaseTime = 0;
+        }
+        return;
+      }
+      setSprite('idle_sit');
+      if (scenario.phaseTime >= 1.2) {
+        if (data.hopsRemaining > 0) {
+          data.hopsRemaining -= 1;
+          const nextPlat = pickOtherPlatform(false, 64);
+          queueMultiHopNavigation(nextPlat);
+          scenario.stage = 'hopping';
+          scenario.phaseTime = 0;
+          return;
+        }
+        finishScenario();
+      }
+      return;
+    }
+
+    // 3. Clock Watcher & Event Nudger
+    if (id === 'clock_watcher' || id === 'event_nudger') {
+      if (scenario.stage === 'approach') {
+        if (stepNavigation(dt)) return;
+        data.total = id === 'clock_watcher' ? randRange(12, 22) : randRange(10, 18);
+        data.swatTimer = randRange(2.5, 4.5);
+        data.swatLeft = 0;
+        scenario.stage = 'watch';
+        scenario.phaseTime = 0;
+        return;
+      }
+      if (scenario.stage === 'watch') {
+        if (data.swatLeft > 0) {
+          data.swatLeft -= dt;
+          setSprite('pounce_bat');
+        } else {
+          setSprite('idle_sit');
+          data.swatTimer -= dt;
+          if (data.swatTimer <= 0) {
+            data.swatTimer = randRange(3.2, 5.5);
+            data.swatLeft = 0.6;
+            if (id === 'event_nudger') {
+              spawnParticle('sparkle', body.x, body.y - 68);
+            }
+          }
+        }
+        if (scenario.phaseTime >= data.total) {
+          finishScenario();
+        }
+        return;
+      }
+    }
+
+    // 3b. Stare Into The Void
+    if (id === 'stare_into_void') {
+      data.blinkTimer -= dt;
+      if (data.blinkTimer <= 0 && data.blinkTimer > -0.7) {
+        setSprite('doze_nod');
+      } else {
+        setSprite('idle_sit');
+        if (data.blinkTimer <= -0.7) {
+          data.blinkTimer = randRange(3.5, 7);
+        }
+      }
+      if (scenario.phaseTime >= (data.total || 18)) {
+        finishScenario();
+      }
+      return;
+    }
 
     // 4. Wheel Sprint (Integrated single-sprite wheel_0..3)
     if (id === "wheel_sprint") {
@@ -1124,17 +1348,31 @@ export function createPetOverlay({
       }
       if (scenario.stage === "chase") {
         stepPhysicsProp(data.yarn, dt);
+        const plat = getCurrentPlatform() || getFloorPlatform();
+        if (id === "yarn_ledge_drop" && data.yarn.y > body.y + 40) {
+          setSprite("idle_sit");
+          if (scenario.phaseTime >= 2.2) {
+            const floor = getFloorPlatform();
+            queueMultiHopNavigation(floor, clamp(data.yarn.x, floor.left + 44, floor.right - 44));
+            scenario.stage = "approach";
+            scenario.phaseTime = 0;
+          }
+          return;
+        }
         const dx = data.yarn.x - body.x;
         body.facing = dx >= 0 ? 1 : -1;
+        data.batCooldown = Math.max(0, (data.batCooldown || 0) - dt);
         if (Math.abs(dx) > 48) {
           const speed = 155;
-          body.x = clamp(body.x + Math.sign(dx) * speed * dt, 40, viewport.width - 40);
+          body.x = clamp(body.x + Math.sign(dx) * speed * dt, plat.left + 36, plat.right - 36);
+          body.y = plat.top;
           const f = Math.floor(scenario.phaseTime * (reducedMotion ? 2 : 8)) % 4;
           setSprite(WALK_CYCLE[f]);
-        } else {
+        } else if (data.batCooldown <= 0) {
           setSprite("pounce_bat");
           data.yarn.vx = body.facing * randRange(160, 260);
           data.yarn.vy = -randRange(140, 240);
+          data.batCooldown = 0.45;
         }
         if (scenario.phaseTime >= data.total) {
           data.yarn.el.classList.add("is-fading");
@@ -1379,6 +1617,9 @@ export function createPetOverlay({
         return;
       }
     }
+
+    // Fallback for any unhandled stage
+    finishScenario();
   }
 
   function renderActor() {
@@ -1519,6 +1760,20 @@ export function createPetOverlay({
     }
   }
 
+  function getState() {
+    return {
+      enabled,
+      scenarioId: scenario ? scenario.id : null,
+      stage: scenario ? scenario.stage : null,
+      sprite: currentSpriteName,
+      x: Math.round(body.x),
+      y: Math.round(body.y),
+      facing: body.facing,
+      isScene: Boolean(body.isScene),
+      scale: Number(body.scale.toFixed(2)),
+    };
+  }
+
   // Initial boot
   setSprite('idle_sit');
   scanPlatforms();
@@ -1533,6 +1788,7 @@ export function createPetOverlay({
     setEnabled,
     notifyLayoutChanged,
     triggerScenario,
+    getState,
     destroy,
   };
 }
