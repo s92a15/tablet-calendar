@@ -73,9 +73,10 @@
 
   --space-xs: 4px;
   --space-sm: 8px;
-  --space-md: 14px;
+  --space-12: 12px;
+  --space-md: 16px;
   --space-lg: 20px;
-  --space-xl: 28px;
+  --space-xl: 24px;
 
   /* Elevation & Borders */
   --shadow-card: 0 1px 2px oklch(20% 0.01 35 / 0.05), 0 4px 12px -4px oklch(20% 0.01 35 / 0.06);
@@ -112,6 +113,22 @@ body {
 :focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
+}
+
+:disabled,
+[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+::selection {
+  background-color: var(--color-accent-soft);
+  color: var(--color-ink);
+}
+
+input,
+textarea {
+  caret-color: var(--color-accent);
 }
 
 @media (prefers-reduced-motion: reduce) {
