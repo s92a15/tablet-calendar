@@ -668,7 +668,13 @@ autoFocusBtn?.addEventListener('click', () => {
 wakeBtn?.addEventListener('click', () => wakeLock.toggle());
 
 function getFullscreenElement() {
-  return document.fullscreenElement || document.webkitFullscreenElement || null;
+  return (
+    document.fullscreenElement ||
+    document.webkitFullscreenElement ||
+    document.mozFullScreenElement ||
+    document.msFullscreenElement ||
+    null
+  );
 }
 
 function setKioskUi(active) {
@@ -681,24 +687,46 @@ function setKioskUi(active) {
 }
 
 async function enterFullscreenMode() {
-  setKioskUi(true);
   const el = document.documentElement;
-  const req = el.requestFullscreen || el.webkitRequestFullscreen;
-  if (req) {
+  let enteredNative = false;
+
+  if (el.requestFullscreen) {
     try {
-      await req.call(el);
-      showToast('已進入全螢幕模式');
-      return;
-    } catch {}
+      await el.requestFullscreen({ navigationUI: 'hide' });
+      enteredNative = true;
+    } catch {
+      try {
+        await el.requestFullscreen();
+        enteredNative = true;
+      } catch {}
+    }
+  } else {
+    const legacyReq =
+      el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+    if (legacyReq) {
+      try {
+        await legacyReq.call(el);
+        enteredNative = Boolean(getFullscreenElement()) || true;
+      } catch {}
+    }
   }
-  showToast('已進入滿版模式（若要隱藏網址列，請點分享 ➔ 加入主畫面）');
+
+  setKioskUi(true);
+  if (enteredNative) {
+    showToast('已進入全螢幕模式');
+  } else {
+    showToast('此瀏覽器不支援隱藏網址列，已切換滿版（iPhone 請點分享 ➔ 加入主畫面）');
+  }
 }
 
 async function exitFullscreenMode() {
   setKioskUi(false);
-  const fsEl = getFullscreenElement();
-  if (fsEl) {
-    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+  if (getFullscreenElement()) {
+    const exit =
+      document.exitFullscreen ||
+      document.webkitExitFullscreen ||
+      document.mozCancelFullScreen ||
+      document.msExitFullscreen;
     if (exit) {
       try {
         await exit.call(document);
@@ -717,7 +745,7 @@ fsBtn?.addEventListener('click', () => {
 
 exitKioskBtn?.addEventListener('click', () => exitFullscreenMode());
 
-['fullscreenchange', 'webkitfullscreenchange'].forEach((evt) => {
+['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange'].forEach((evt) => {
   document.addEventListener(evt, () => {
     if (!getFullscreenElement() && document.body.classList.contains('is-kiosk')) {
       setKioskUi(false);
