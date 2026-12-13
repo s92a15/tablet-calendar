@@ -9,10 +9,10 @@ const KEYS = {
 };
 
 export const DEFAULT_CONFIG = {
-  schoolUrl: '',
-  schoolToken: '',
+  schoolUrl: 'https://script.google.com/macros/s/AKfycbxAXwc9DEsgG4msLDCZs02sVPX7kgyWuMST5ziqFHzfggx5F2C40Q9_wbCTIxcArrrK/exec',
+  schoolToken: '8bfa501cfb4d6a8365750c3f93fef2e7',
   personalAuthMode: 'google',
-  googleClientId: '',
+  googleClientId: '304354519842-1ob70380eara5kv6quodindhpuket6jn.apps.googleusercontent.com',
   personalUrl: '',
   personalToken: '',
   selectedTeacher: '',
@@ -28,7 +28,12 @@ export function loadConfig() {
   try {
     const raw = localStorage.getItem(KEYS.CONFIG);
     if (!raw) return { ...DEFAULT_CONFIG };
-    return { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    const merged = { ...DEFAULT_CONFIG, ...parsed };
+    if (!merged.schoolUrl) merged.schoolUrl = DEFAULT_CONFIG.schoolUrl;
+    if (!merged.schoolToken) merged.schoolToken = DEFAULT_CONFIG.schoolToken;
+    if (!merged.googleClientId) merged.googleClientId = DEFAULT_CONFIG.googleClientId;
+    return merged;
   } catch {
     return { ...DEFAULT_CONFIG };
   }

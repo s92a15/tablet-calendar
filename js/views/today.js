@@ -47,8 +47,11 @@ export function renderTodayView(container, state, actions) {
       <div class="today-right">
         <section class="card panel-card" aria-label="今日行程">
           <header class="panel-head">
-            <h2 class="panel-title">今日行程</h2>
-            <button type="button" class="text-btn" data-go-page="1">完整日曆 ${ICONS.chevronRight}</button>
+            <h2 class="panel-title">今日行程${state.personal.isDemo ? '（預覽）' : ''}</h2>
+            <div class="btn-group">
+              ${state.personal.isDemo ? '<button type="button" class="btn btn-sm btn-primary" data-action="google-signin">登入 Google</button>' : ''}
+              <button type="button" class="text-btn" data-go-page="1">完整日曆 ${ICONS.chevronRight}</button>
+            </div>
           </header>
           <div class="panel-body">
             ${todayEvents.length ? todayEvents.map((ev) => renderTodayEventItem(ev)).join('') : '<div class="empty-state">今日暫無排定行程</div>'}
@@ -78,10 +81,20 @@ export function renderTodayView(container, state, actions) {
     btn.addEventListener('click', () => actions.goToPage(parseInt(btn.dataset.goPage, 10)));
   });
 
-  // 綁定選擇教師提示
+  // 綁定選擇教師提示與首頁快速選師/登入
   const pickTeacherBtn = container.querySelector('[data-action="open-settings"]');
   if (pickTeacherBtn) {
     pickTeacherBtn.addEventListener('click', () => actions.openSettings());
+  }
+  const quickTeacherSel = container.querySelector('#todayQuickTeacherSelect');
+  if (quickTeacherSel) {
+    quickTeacherSel.addEventListener('change', (e) => {
+      if (e.target.value) actions.setTeacher(e.target.value);
+    });
+  }
+  const quickGoogleBtn = container.querySelector('[data-action="google-signin"]');
+  if (quickGoogleBtn) {
+    quickGoogleBtn.addEventListener('click', () => actions.signInGoogle());
   }
 
   // 綁定行程詳情
@@ -129,11 +142,16 @@ function renderLiveLessonCard(live, teacherName, timetable) {
   }
 
   if (!teacherName) {
+    const teachers = (timetable && timetable.teachers) || [];
     return `
       <div class="live-empty">
-        <div class="live-status-row"><span class="status-pill">尚未選擇教師</span></div>
-        <p class="live-sub">請選擇您的姓名以顯示即時個人課表。</p>
-        <button type="button" class="btn btn-primary btn-sm" data-action="open-settings">選擇教師</button>
+        <div class="live-status-row"><span class="status-pill">選擇教師以顯示課表</span></div>
+        <p class="live-sub">選擇您的姓名後，系統將自動記住並即時標示當節課程與調課。</p>
+        <label for="todayQuickTeacherSelect" class="sr-only">快速選擇教師</label>
+        <select id="todayQuickTeacherSelect" class="select-field">
+          <option value="">請選擇教師…</option>
+          ${teachers.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)} 老師</option>`).join('')}
+        </select>
       </div>
     `;
   }

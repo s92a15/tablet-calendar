@@ -105,6 +105,9 @@ const actions = {
     populateSettingsForm();
     settingsDialog.showModal();
   },
+  signInGoogle() {
+    handleInteractiveGoogleSignIn();
+  },
   openEventDetail(ev) {
     const body = document.getElementById('detailDialogBody');
     const title = document.getElementById('detailDialogTitle');

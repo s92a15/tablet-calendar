@@ -89,27 +89,9 @@
           <label for="cfgTeacherSelect">我的教師姓名（個人課表）</label>
           <select id="cfgTeacherSelect" class="select-field"></select>
         </div>
-        <div class="form-group">
-          <label for="cfgSchoolUrl">學校課表連線網址</label>
-          <input id="cfgSchoolUrl" type="url" class="input-field" placeholder="https://script.google.com/macros/s/.../exec" />
-        </div>
-        <div class="form-group">
-          <label for="cfgSchoolToken">學校課表存取權杖</label>
-          <input id="cfgSchoolToken" type="password" class="input-field" placeholder="填入學校 API Token" />
-        </div>
-        <div class="form-group">
-          <span class="form-label">個人日曆與待辦連線方式</span>
-          <div class="segmented" role="group" aria-label="個人帳號連線模式">
-            <button type="button" class="seg-btn is-active" id="modeGoogleBtn" data-auth-mode="google">Google 官方登入</button>
-            <button type="button" class="seg-btn" id="modeGasBtn" data-auth-mode="gas">個人腳本備援</button>
-          </div>
-        </div>
 
-        <div id="googleModePanel" class="mode-panel">
-          <div class="form-group">
-            <label for="cfgGoogleClientId">Google 用戶端編號</label>
-            <input id="cfgGoogleClientId" type="text" class="input-field" placeholder="貼上 1234567890-xxx.apps.googleusercontent.com" />
-          </div>
+        <div class="mode-panel">
+          <span class="form-label">個人 Google 日曆與待辦</span>
           <div class="google-auth-row">
             <span id="cfgGoogleStatus" class="auth-status-text">尚未登入</span>
             <div class="btn-group">
@@ -117,34 +99,53 @@
               <button type="button" id="cfgGoogleSignOutBtn" class="btn btn-sm" hidden>登出</button>
             </div>
           </div>
-          <details class="setup-help">
-            <summary>如何取得 Google 用戶端編號（約 2 分鐘）</summary>
-            <ol>
-              <li>前往 Google Cloud Console 建立免費專案，並啟用 Google Calendar 與 Google Tasks 服務。</li>
-              <li>在 OAuth 同意畫面選擇外部，將您的個人帳號加入測試使用者。</li>
-              <li>建立網頁應用程式 OAuth 用戶端，已授權的 JavaScript 來源填入 <code>https://s92a15.github.io</code>。</li>
-            </ol>
-          </details>
         </div>
 
-        <div id="gasModePanel" class="mode-panel" hidden>
-          <div class="form-group">
-            <label for="cfgPersonalUrl">個人日曆與待辦連線網址</label>
-            <input id="cfgPersonalUrl" type="url" class="input-field" placeholder="https://script.google.com/macros/s/.../exec" />
-          </div>
-          <div class="form-group">
-            <label for="cfgPersonalToken">個人存取權杖</label>
-            <input id="cfgPersonalToken" type="password" class="input-field" placeholder="填入個人存取權杖" />
-          </div>
-        </div>
         <label class="checkbox-inline">
           <input id="cfgNightDim" type="checkbox" />
           <span>夜間自動柔和降亮（22:00 至 06:30）</span>
         </label>
+
+        <details class="setup-help">
+          <summary>進階連線設定（自訂伺服器或備援腳本）</summary>
+          <div class="advanced-fields">
+            <div class="form-group">
+              <span class="form-label">個人日曆與待辦連線方式</span>
+              <div class="segmented" role="group" aria-label="個人帳號連線模式">
+                <button type="button" class="seg-btn is-active" id="modeGoogleBtn" data-auth-mode="google">Google 官方登入</button>
+                <button type="button" class="seg-btn" id="modeGasBtn" data-auth-mode="gas">個人腳本備援</button>
+              </div>
+            </div>
+            <div id="googleModePanel" class="form-group">
+              <label for="cfgGoogleClientId">Google 用戶端編號</label>
+              <input id="cfgGoogleClientId" type="text" class="input-field" placeholder="貼上 1234567890-xxx.apps.googleusercontent.com" />
+            </div>
+            <div id="gasModePanel" class="mode-panel" hidden>
+              <div class="form-group">
+                <label for="cfgPersonalUrl">個人日曆與待辦連線網址</label>
+                <input id="cfgPersonalUrl" type="url" class="input-field" placeholder="https://script.google.com/macros/s/.../exec" />
+              </div>
+              <div class="form-group">
+                <label for="cfgPersonalToken">個人存取權杖</label>
+                <input id="cfgPersonalToken" type="password" class="input-field" placeholder="填入個人存取權杖" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="cfgSchoolUrl">學校課表連線網址</label>
+              <input id="cfgSchoolUrl" type="url" class="input-field" placeholder="https://script.google.com/macros/s/.../exec" />
+            </div>
+            <div class="form-group">
+              <label for="cfgSchoolToken">學校課表存取權杖</label>
+              <input id="cfgSchoolToken" type="password" class="input-field" placeholder="填入學校存取權杖" />
+            </div>
+            <div class="btn-group">
+              <button type="button" id="testConnBtn" class="btn btn-sm">測試連線</button>
+              <button type="button" id="copySetupUrlBtn" class="btn btn-sm">複製一鍵設定連結</button>
+            </div>
+          </div>
+        </details>
       </div>
       <footer class="dialog-foot">
-        <button type="button" id="testConnBtn" class="btn">測試連線</button>
-        <button type="button" id="copySetupUrlBtn" class="btn">複製一鍵設定連結</button>
         <button type="submit" class="btn btn-primary">儲存並同步</button>
       </footer>
     </form>
