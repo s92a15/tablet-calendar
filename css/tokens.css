@@ -78,6 +78,16 @@
   --space-lg: 20px;
   --space-xl: 24px;
 
+  /* Viewport-Adaptive Fluid Tokens */
+  --topbar-h: clamp(42px, 6.2dvh, 56px);
+  --page-pad: clamp(8px, 1.6vmin, 20px);
+  --grid-gap: clamp(8px, 1.4vmin, 16px);
+  --card-pad: clamp(10px, 1.6vmin, 20px);
+  --clock-size: clamp(2.1rem, min(5.4vw, 8.2dvh), 4.4rem);
+  --subject-size: clamp(1.15rem, min(2.4vw, 3.4dvh), 1.75rem);
+  --tt-font-subj: clamp(11px, min(1.3vw, 1.85dvh), 15px);
+  --tt-font-meta: clamp(10px, min(1.05vw, 1.45dvh), 12px);
+
   /* Elevation & Borders */
   --shadow-card: 0 1px 2px oklch(20% 0.01 35 / 0.05), 0 4px 12px -4px oklch(20% 0.01 35 / 0.06);
   --shadow-lift: 0 8px 20px -6px oklch(20% 0.01 35 / 0.12);
