@@ -78,6 +78,7 @@ const syncDot = document.getElementById('syncStatusText');
 const googleAuthBtn = document.getElementById('googleAuthBtn');
 const wakeBtn = document.getElementById('wakeLockBtn');
 const fsBtn = document.getElementById('fullscreenBtn');
+const exitKioskBtn = document.getElementById('exitKioskBtn');
 const settingsBtn = document.getElementById('settingsBtn');
 const refreshBtn = document.getElementById('refreshBtn');
 const nightVeil = document.getElementById('nightVeil');
@@ -567,12 +568,62 @@ bindHorizontalSnapSync(scroller, pages, (idx) => {
 
 wakeBtn?.addEventListener('click', () => wakeLock.toggle());
 
-fsBtn?.addEventListener('click', () => {
-  if (!document.fullscreenElement) {
-    document.documentElement.requestFullscreen?.().catch(() => {});
-  } else {
-    document.exitFullscreen?.().catch(() => {});
+function getFullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
+function setKioskUi(active) {
+  document.body.classList.toggle('is-kiosk', active);
+  if (exitKioskBtn) exitKioskBtn.hidden = !active;
+  if (fsBtn) {
+    fsBtn.classList.toggle('is-active', active);
+    fsBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
   }
+}
+
+async function enterFullscreenMode() {
+  setKioskUi(true);
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (req) {
+    try {
+      await req.call(el);
+      showToast('已進入全螢幕模式');
+      return;
+    } catch {}
+  }
+  showToast('已進入滿版模式（若要隱藏網址列，請點分享 ➔ 加入主畫面）');
+}
+
+async function exitFullscreenMode() {
+  setKioskUi(false);
+  const fsEl = getFullscreenElement();
+  if (fsEl) {
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if (exit) {
+      try {
+        await exit.call(document);
+      } catch {}
+    }
+  }
+}
+
+fsBtn?.addEventListener('click', () => {
+  if (document.body.classList.contains('is-kiosk') || getFullscreenElement()) {
+    exitFullscreenMode();
+  } else {
+    enterFullscreenMode();
+  }
+});
+
+exitKioskBtn?.addEventListener('click', () => exitFullscreenMode());
+
+['fullscreenchange', 'webkitfullscreenchange'].forEach((evt) => {
+  document.addEventListener(evt, () => {
+    if (!getFullscreenElement() && document.body.classList.contains('is-kiosk')) {
+      setKioskUi(false);
+    }
+  });
 });
 
 settingsBtn?.addEventListener('click', () => actions.openSettings());
