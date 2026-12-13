@@ -17,6 +17,8 @@ export function renderTasksView(container, state, actions) {
 
   const pendingCount = tasks.filter((t) => !t.completed).length;
 
+  const densityCls = filtered.length <= 4 ? 'is-sparse' : (filtered.length <= 10 ? 'is-medium' : '');
+
   container.innerHTML = `
     <div class="tasks-shell">
       <aside class="card tasks-sidebar" aria-label="待辦清單與篩選">
@@ -42,7 +44,7 @@ export function renderTasksView(container, state, actions) {
           <h2 class="view-heading">待辦事項${state.personal.isDemo ? '（預覽）' : ''}</h2>
         </header>
 
-        <div class="tasks-grid-list">
+        <div class="tasks-grid-list ${densityCls}">
           ${filtered.length
             ? filtered.map((t) => `
               <div class="task-full-row ${t.completed ? 'is-done' : ''}">

@@ -20,6 +20,7 @@ import {
   signOutGoogle
 } from './google-auth.js';
 import { computeAutoFocusTarget } from './auto-focus.js';
+import { fitAllPages } from './auto-fit.js';
 import {
   buildSetupHashUrl,
   consumeSetupHash,
@@ -458,6 +459,7 @@ function renderAll() {
   renderTimetableView(document.getElementById('pageTimetable'), state, actions);
   renderTasksView(document.getElementById('pageTasks'), state, actions);
   updateNightVeil();
+  fitAllPages();
 }
 
 function updateNightVeil() {
@@ -750,8 +752,14 @@ exitKioskBtn?.addEventListener('click', () => exitFullscreenMode());
     if (!getFullscreenElement() && document.body.classList.contains('is-kiosk')) {
       setKioskUi(false);
     }
+    fitAllPages();
   });
 });
+
+if (typeof ResizeObserver !== 'undefined' && scroller) {
+  const ro = new ResizeObserver(() => fitAllPages());
+  ro.observe(scroller);
+}
 
 settingsBtn?.addEventListener('click', () => actions.openSettings());
 

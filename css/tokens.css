@@ -85,7 +85,7 @@
   --page-pad: clamp(4px, 1.4vmin, 16px);
   --grid-gap: clamp(4px, 1.2vmin, 14px);
   --card-pad: clamp(6px, 1.6vmin, 18px);
-  --clock-size: clamp(1.5rem, min(5vw, 10dvh), 4.4rem);
+  --clock-size: clamp(2rem, min(7.5vw, 13.5dvh), 6.8rem);
   --subject-size: clamp(1rem, min(2.2vw, 3.4dvh), 1.75rem);
   --text-base: clamp(10px, min(1.4vw, 2.7dvh), 15px);
   --text-sm: clamp(9px, min(1.2vw, 2.25dvh), 13px);

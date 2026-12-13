@@ -132,7 +132,7 @@
   border: 1px solid var(--color-rule-2);
   border-radius: var(--radius-sm);
   background-color: var(--color-cotton);
-  color: var(--color-cal-blue);
+  color: var(--color-ink);
   font-family: var(--font-body);
   font-size: 14px;
   font-weight: 500;
@@ -222,7 +222,7 @@
   border: 1px solid var(--color-rule-2);
   border-radius: var(--radius-sm);
   background-color: var(--color-cotton);
-  color: var(--color-cal-blue);
+  color: var(--color-ink);
   font-family: var(--font-body);
   font-size: 14px;
 }
@@ -359,7 +359,7 @@
 }
 
 .clock-date {
-  font-size: 16px;
+  font-size: clamp(13px, min(2vw, 3.2dvh), 24px);
   color: var(--color-muted);
   font-weight: 500;
 }
@@ -415,15 +415,21 @@
 }
 
 .live-subject {
-  font-size: var(--subject-size);
+  font-size: calc(var(--subject-size) * var(--live-scale, 1));
   font-weight: 700;
   color: var(--color-ink);
 }
 
 .live-subject.is-free {
-  font-size: 20px;
+  font-size: calc(18px * var(--live-scale, 1));
   font-weight: 600;
   color: var(--color-ink-2);
+}
+
+.live-swap-note,
+.live-next-preview,
+.live-footer {
+  font-size: calc(13px * var(--live-scale, 1));
 }
 
 .class-badge {
@@ -543,10 +549,11 @@
   color: var(--color-muted);
 }
 
-.quick-add-row {
-  display: flex;
-  gap: var(--space-sm);
-  padding: var(--space-12) var(--space-md) 0;
+.panel-body .event-time,
+.panel-body .event-title,
+.panel-body .task-title,
+.panel-body .task-due {
+  font-size: calc(13.5px * var(--panel-scale, 1));
 }
 
 .quick-add-row .input-field {
@@ -580,14 +587,21 @@
   background-color: var(--color-accent);
 }
 
-.tasks-grid-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: var(--space-sm);
-  align-content: start;
+.tasks-grid-list.is-sparse {
+  grid-template-columns: 1fr;
+}
+
+.tasks-grid-list.is-medium {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.tasks-grid-list .task-title {
+  font-size: calc(14px * var(--tasks-scale, 1));
+}
+
+.tasks-grid-list .task-notes,
+.tasks-grid-list .task-due {
+  font-size: calc(12px * var(--tasks-scale, 1));
 }
 
 .detail-event-card {
@@ -705,7 +719,7 @@
 
 .seg-btn.is-active {
   background-color: var(--color-cotton);
-  color: var(--color-cal-blue);
+  color: var(--color-ink);
   box-shadow: var(--shadow-card);
 }
 
@@ -742,7 +756,7 @@
 
 .cal-chip.is-on {
   background-color: var(--color-cotton);
-  color: var(--color-cal-blue);
+  color: var(--color-ink);
   border-color: var(--color-rule-2);
 }
 
@@ -822,7 +836,7 @@
   border-right: 1px solid var(--color-rule);
   border-bottom: 1px solid var(--color-rule);
   background-color: var(--color-cotton);
-  color: var(--color-cal-blue);
+  color: var(--color-ink);
   font-family: var(--font-body);
   text-align: left;
   cursor: pointer;
@@ -876,18 +890,10 @@
   border-left: 3px solid var(--color-accent);
   background-color: var(--color-paper-2);
   border-radius: 3px;
-  font-size: var(--cal-ev-font);
+  font-size: var(--cell-font, var(--cal-ev-font));
   line-height: 1.2;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
   white-space: normal;
   word-break: break-word;
-}
-
-.month-cell-events.is-single .month-pill {
-  -webkit-line-clamp: 3;
 }
 
 .month-more {
@@ -945,12 +951,12 @@
 }
 
 .week-ev-time {
-  font-size: 11px;
+  font-size: calc(11px * var(--week-scale, 1));
   color: var(--color-muted);
 }
 
 .week-ev-title {
-  font-size: 13px;
+  font-size: calc(13px * var(--week-scale, 1));
   font-weight: 500;
   color: var(--color-ink);
 }
@@ -1055,8 +1061,13 @@
   color: var(--color-muted);
 }
 
+.day-ev-time,
+.day-ev-cal {
+  font-size: calc(var(--text-sm) * var(--day-scale, 1));
+}
+
 .day-ev-title {
-  font-size: var(--text-base);
+  font-size: calc(var(--text-base) * var(--day-scale, 1));
   font-weight: 600;
   color: var(--color-ink);
 }
@@ -1066,7 +1077,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  font-size: var(--text-sm);
+  font-size: calc(var(--text-sm) * var(--day-scale, 1));
   color: var(--color-muted);
 }
 
@@ -1149,13 +1160,13 @@
 
 .tt-period-name {
   display: block;
-  font-size: var(--tt-font-meta);
+  font-size: calc(var(--tt-font-meta) * var(--tt-scale, 1));
   font-weight: 600;
   line-height: 1.15;
 }
 
 .tt-period-time {
-  font-size: var(--tt-font-meta);
+  font-size: calc(var(--tt-font-meta) * var(--tt-scale, 1));
   color: var(--color-muted);
   line-height: 1.1;
   white-space: nowrap;
@@ -1197,12 +1208,12 @@
 }
 
 .tt-subject {
-  font-size: var(--tt-font-subj);
+  font-size: calc(var(--tt-font-subj) * var(--tt-scale, 1));
   font-weight: 700;
 }
 
 .tt-class {
-  font-size: var(--tt-font-meta);
+  font-size: calc(var(--tt-font-meta) * var(--tt-scale, 1));
   font-weight: 500;
   opacity: 0.85;
 }
@@ -1361,7 +1372,7 @@
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-card);
   background-color: var(--color-cotton);
-  color: var(--color-cal-blue);
+  color: var(--color-ink);
   box-shadow: var(--shadow-dialog);
   width: min(520px, 100% - 32px);
   max-height: calc(100dvh - 32px);
@@ -1560,7 +1571,7 @@ body.is-kiosk .today-right .panel-head:first-child {
   border: 1px solid var(--color-rule-2);
   border-radius: var(--radius-sm);
   background-color: var(--color-cotton);
-  color: var(--color-cal-blue);
+  color: var(--color-ink);
   opacity: 0.72;
   cursor: pointer;
   box-shadow: var(--shadow-card);

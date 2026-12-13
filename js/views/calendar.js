@@ -109,7 +109,7 @@ function renderMonthLayout(cursor, todayYmd, selectedYmd, events) {
     const isToday = ymd === todayYmd;
     const isSelected = ymd === selectedYmd;
 
-    const maxShow = dayEvents.length <= 2 ? 2 : 2;
+    const maxShow = 5;
     const extraCount = dayEvents.length > maxShow ? dayEvents.length - maxShow : 0;
     const densityCls = dayEvents.length === 1 ? 'is-single' : (dayEvents.length >= 2 ? 'is-multi' : '');
 

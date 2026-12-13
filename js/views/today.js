@@ -29,7 +29,7 @@ export function renderTodayView(container, state, actions) {
   // 今日或未完成待辦
   const activeListId = state.config.activeTaskListId || (state.personal.taskLists[0] && state.personal.taskLists[0].id) || '@default';
   const allTasks = (state.personal.tasksByList && state.personal.tasksByList[activeListId]) || [];
-  const pendingTasks = allTasks.filter((t) => !t.completed).slice(0, 8);
+  const pendingTasks = allTasks.filter((t) => !t.completed).slice(0, 15);
 
   container.innerHTML = `
     <div class="today-grid">
@@ -45,7 +45,7 @@ export function renderTodayView(container, state, actions) {
       </div>
 
       <div class="today-right">
-        <section class="card panel-card" aria-label="今日行程">
+        <section class="card panel-card today-events-card" aria-label="今日行程">
           <header class="panel-head">
             <h2 class="panel-title">今日行程${state.personal.isDemo ? '（預覽）' : ''}</h2>
             <div class="btn-group">
@@ -58,7 +58,7 @@ export function renderTodayView(container, state, actions) {
           </div>
         </section>
 
-        <section class="card panel-card" aria-label="待辦事項">
+        <section class="card panel-card today-tasks-card" aria-label="待辦事項">
           <header class="panel-head">
             <h2 class="panel-title">待辦事項${state.personal.isDemo ? '（預覽）' : ''}</h2>
             <button type="button" class="text-btn" data-go-page="3">全部待辦 ${ICONS.chevronRight}</button>
