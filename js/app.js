@@ -94,6 +94,60 @@ const wakeLock = createWakeLockManager((active) => {
   wakeBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
 });
 
+async function executePersonalMutation(payload) {
+  if (state.config.personalAuthMode === 'google') {
+    const session = await ensureGoogleAccessToken(true);
+    if (!session) throw new Error('Google 登入已過期，請重新登入');
+    return mutateGoogleTaskRest(session.accessToken, payload);
+  }
+  return mutateTask(state.config.personalUrl, state.config.personalToken, payload);
+}
+
+function isPersonalConnected() {
+  if (state.personal.isDemo) return false;
+  if (state.config.personalAuthMode === 'google') {
+    return Boolean(state.config.googleClientId);
+  }
+  return Boolean(state.config.personalUrl && state.config.personalToken);
+}
+
+async function ensureGoogleAccessToken(allowSilent = true) {
+  let session = getGoogleSession();
+  if (session) return session;
+  if (!allowSilent || !state.config.googleClientId) return null;
+  try {
+    session = await signInWithGoogle(state.config.googleClientId, {
+      silent: true,
+      loginHint: getGoogleEmailHint()
+    });
+    updateGoogleAuthUi();
+    return session;
+  } catch {
+    updateGoogleAuthUi(true);
+    return null;
+  }
+}
+
+function updateGoogleAuthUi(expired = false) {
+  if (!googleAuthBtn) return;
+  if (state.config.personalAuthMode !== 'google') {
+    googleAuthBtn.hidden = true;
+    return;
+  }
+  googleAuthBtn.hidden = false;
+  const session = getGoogleSession();
+  if (session) {
+    googleAuthBtn.textContent = session.email ? `Google (${session.email.split('@')[0]})` : 'Google 已連線';
+    googleAuthBtn.classList.remove('is-expired');
+  } else if (expired || getGoogleEmailHint()) {
+    googleAuthBtn.textContent = '重新登入 Google';
+    googleAuthBtn.classList.add('is-expired');
+  } else {
+    googleAuthBtn.textContent = '登入 Google';
+    googleAuthBtn.classList.remove('is-expired');
+  }
+}
+
 const actions = {
   goToPage(idx) {
     const target = pages[idx];
@@ -219,59 +273,6 @@ const actions = {
     target.status = completed ? 'completed' : 'needsAction';
     renderAll();
 
-async function executePersonalMutation(payload) {
-  if (state.config.personalAuthMode === 'google') {
-    const session = await ensureGoogleAccessToken(true);
-    if (!session) throw new Error('Google 登入已過期，請重新登入');
-    return mutateGoogleTaskRest(session.accessToken, payload);
-  }
-  return mutateTask(state.config.personalUrl, state.config.personalToken, payload);
-}
-
-function isPersonalConnected() {
-  if (state.personal.isDemo) return false;
-  if (state.config.personalAuthMode === 'google') {
-    return Boolean(state.config.googleClientId);
-  }
-  return Boolean(state.config.personalUrl && state.config.personalToken);
-}
-
-async function ensureGoogleAccessToken(allowSilent = true) {
-  let session = getGoogleSession();
-  if (session) return session;
-  if (!allowSilent || !state.config.googleClientId) return null;
-  try {
-    session = await signInWithGoogle(state.config.googleClientId, {
-      silent: true,
-      loginHint: getGoogleEmailHint()
-    });
-    updateGoogleAuthUi();
-    return session;
-  } catch {
-    updateGoogleAuthUi(true);
-    return null;
-  }
-}
-
-function updateGoogleAuthUi(expired = false) {
-  if (!googleAuthBtn) return;
-  if (state.config.personalAuthMode !== 'google') {
-    googleAuthBtn.hidden = true;
-    return;
-  }
-  googleAuthBtn.hidden = false;
-  const session = getGoogleSession();
-  if (session) {
-    googleAuthBtn.textContent = session.email ? `Google (${session.email.split('@')[0]})` : 'Google 已連線';
-    googleAuthBtn.classList.remove('is-expired');
-  } else if (expired || getGoogleEmailHint()) {
-    googleAuthBtn.textContent = '重新登入 Google';
-    googleAuthBtn.classList.add('is-expired');
-  } else {
-    googleAuthBtn.textContent = '登入 Google';
-    googleAuthBtn.classList.remove('is-expired');
-  }
-}
     if (!isPersonalConnected()) return;
     try {
       await executePersonalMutation({
