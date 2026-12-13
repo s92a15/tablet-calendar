@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="電子日曆" />
+  <meta name="theme-color" content="#f6f5f0" />
+  <meta name="description" content="全螢幕平板電子日曆 PWA，整合今日總覽、Google 日曆、即時個人課表與待辦事項。" />
+  <title>平板電子日曆</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/tokens.css" />
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <div id="nightVeil" class="night-veil" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <nav class="topbar-tabs" aria-label="主要頁面切換">
+      <button type="button" class="nav-tab is-active" data-nav-page="0" aria-current="page">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>
+        </span>
+        <span>今日總覽</span>
+      </button>
+      <button type="button" class="nav-tab" data-nav-page="1">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+        </span>
+        <span>Google 日曆</span>
+      </button>
+      <button type="button" class="nav-tab" data-nav-page="2">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16M15 4v16"/></svg>
+        </span>
+        <span>個人課表</span>
+      </button>
+      <button type="button" class="nav-tab" data-nav-page="3">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        </span>
+        <span>待辦事項</span>
+      </button>
+    </nav>
+
+    <div class="topbar-actions">
+      <span id="syncStatusText" class="sync-text tabular">就緒</span>
+      <button type="button" id="refreshBtn" class="icon-btn" aria-label="立即同步" title="立即同步">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+      </button>
+      <button type="button" id="wakeLockBtn" class="icon-btn" aria-label="螢幕常亮" aria-pressed="false" title="螢幕常亮">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </button>
+      <button type="button" id="fullscreenBtn" class="icon-btn" aria-label="全螢幕" title="全螢幕">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+      </button>
+      <button type="button" id="settingsBtn" class="icon-btn" aria-label="設定" title="設定">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="pageScroller" class="page-scroller" tabindex="0" aria-label="電子日曆滑動頁面">
+    <section id="pageToday" class="snap-page" aria-label="今日總覽"></section>
+    <section id="pageCalendar" class="snap-page" aria-label="Google 日曆"></section>
+    <section id="pageTimetable" class="snap-page" aria-label="個人課表"></section>
+    <section id="pageTasks" class="snap-page" aria-label="待辦事項"></section>
+  </main>
+
+  <!-- 設定 Dialog -->
+  <dialog id="settingsDialog" class="app-dialog" closedby="any" aria-labelledby="settingsDialogTitle">
+    <form id="settingsForm" class="dialog-panel">
+      <header class="dialog-head">
+        <h2 id="settingsDialogTitle">系統與帳號連線設定</h2>
+        <button type="button" class="icon-btn" onclick="document.getElementById('settingsDialog').close()" aria-label="關閉">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </header>
+      <div class="dialog-body">
+        <div class="form-group">
+          <label for="cfgTeacherSelect">我的教師姓名（個人課表）</label>
+          <select id="cfgTeacherSelect" class="select-field"></select>
+        </div>
+        <div class="form-group">
+          <label for="cfgSchoolUrl">學校課表連線網址</label>
+          <input id="cfgSchoolUrl" type="url" class="input-field" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+        <div class="form-group">
+          <label for="cfgSchoolToken">學校課表存取權杖</label>
+          <input id="cfgSchoolToken" type="password" class="input-field" placeholder="填入學校 API Token" />
+        </div>
+        <div class="form-group">
+          <label for="cfgPersonalUrl">個人日曆與待辦連線網址</label>
+          <input id="cfgPersonalUrl" type="url" class="input-field" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+        <div class="form-group">
+          <label for="cfgPersonalToken">個人存取權杖</label>
+          <input id="cfgPersonalToken" type="password" class="input-field" placeholder="填入個人 API Token" />
+        </div>
+        <label class="checkbox-inline">
+          <input id="cfgNightDim" type="checkbox" />
+          <span>夜間自動柔和降亮（22:00 至 06:30）</span>
+        </label>
+      </div>
+      <footer class="dialog-foot">
+        <button type="button" id="testConnBtn" class="btn">測試連線</button>
+        <button type="button" id="copySetupUrlBtn" class="btn">複製一鍵設定連結</button>
+        <button type="submit" class="btn btn-primary">儲存並同步</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 行程/課程詳情 Dialog -->
+  <dialog id="detailDialog" class="app-dialog" closedby="any" aria-labelledby="detailDialogTitle">
+    <div class="dialog-panel">
+      <header class="dialog-head">
+        <h2 id="detailDialogTitle">詳情</h2>
+        <button type="button" class="icon-btn" onclick="document.getElementById('detailDialog').close()" aria-label="關閉">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </header>
+      <div id="detailDialogBody" class="dialog-body"></div>
+    </div>
+  </dialog>
+
+  <!-- 編輯待辦 Dialog -->
+  <dialog id="taskEditDialog" class="app-dialog" closedby="any" aria-labelledby="taskEditDialogTitle">
+    <form id="taskEditForm" class="dialog-panel">
+      <header class="dialog-head">
+        <h2 id="taskEditDialogTitle">編輯待辦事項</h2>
+        <button type="button" class="icon-btn" onclick="document.getElementById('taskEditDialog').close()" aria-label="關閉">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </header>
+      <div class="dialog-body">
+        <div class="form-group">
+          <label for="editTaskTitle">標題</label>
+          <input id="editTaskTitle" type="text" class="input-field" required />
+        </div>
+        <div class="form-group">
+          <label for="editTaskDue">到期日</label>
+          <input id="editTaskDue" type="date" class="input-field" />
+        </div>
+        <div class="form-group">
+          <label for="editTaskNotes">備註</label>
+          <textarea id="editTaskNotes" class="input-field" rows="3"></textarea>
+        </div>
+      </div>
+      <footer class="dialog-foot">
+        <button type="button" class="btn" onclick="document.getElementById('taskEditDialog').close()">取消</button>
+        <button type="submit" class="btn btn-primary">儲存變更</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div id="toastBox" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

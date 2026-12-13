@@ -1,0 +1,551 @@
+/**
+ * 平板電子日曆 PWA 主進入點 (js/app.js)
+ */
+import {
+  fetchCalendarRange,
+  fetchPersonalBootstrap,
+  fetchTimetable,
+  getDemoPersonalData,
+  mutateTask,
+  pingPersonalApi,
+  pingSchoolApi
+} from './api.js';
+import {
+  buildSetupHashUrl,
+  consumeSetupHash,
+  loadConfig,
+  loadSwrCache,
+  saveConfig,
+  saveSwrCache
+} from './store.js';
+import { formatYmd, getMondayOfWeek } from './timetable-engine.js';
+import {
+  ICONS,
+  bindHorizontalSnapSync,
+  createWakeLockManager,
+  enableDialogLightDismiss,
+  escapeHtml,
+  isWithinNightWindow,
+  showToast
+} from './ui-helpers.js';
+import { renderTodayView } from './views/today.js';
+import { renderCalendarView } from './views/calendar.js';
+import { renderTimetableView } from './views/timetable.js';
+import { renderTasksView } from './views/tasks.js';
+
+const state = {
+  now: new Date(),
+  config: loadConfig(),
+  timetable: null,
+  personal: getDemoPersonalData(),
+  ui: {
+    activePage: 0,
+    calendarMode: 'month',
+    calendarCursor: new Date(),
+    calendarSelectedYmd: formatYmd(new Date()),
+    timetableMonday: getMondayOfWeek(new Date()),
+    taskFilter: 'pending',
+    syncStatus: 'idle',
+    lastSyncAt: null,
+    editingTask: null
+  }
+};
+
+const setupRes = consumeSetupHash(state.config);
+if (setupRes.applied) {
+  state.config = setupRes.config;
+}
+
+const swrTt = loadSwrCache('timetable');
+if (swrTt && swrTt.data) state.timetable = swrTt.data;
+
+const swrPersonal = loadSwrCache('personal');
+if (swrPersonal && swrPersonal.data) state.personal = swrPersonal.data;
+
+const scroller = document.getElementById('pageScroller');
+const pages = Array.from(document.querySelectorAll('.snap-page'));
+const navTabs = Array.from(document.querySelectorAll('[data-nav-page]'));
+const syncDot = document.getElementById('syncStatusText');
+const wakeBtn = document.getElementById('wakeLockBtn');
+const fsBtn = document.getElementById('fullscreenBtn');
+const settingsBtn = document.getElementById('settingsBtn');
+const refreshBtn = document.getElementById('refreshBtn');
+const nightVeil = document.getElementById('nightVeil');
+
+const settingsDialog = document.getElementById('settingsDialog');
+const detailDialog = document.getElementById('detailDialog');
+const taskEditDialog = document.getElementById('taskEditDialog');
+
+[settingsDialog, detailDialog, taskEditDialog].forEach(enableDialogLightDismiss);
+
+const wakeLock = createWakeLockManager((active) => {
+  if (!wakeBtn) return;
+  wakeBtn.classList.toggle('is-active', active);
+  wakeBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+});
+
+const actions = {
+  goToPage(idx) {
+    const target = pages[idx];
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+    setActiveTab(idx);
+  },
+  openSettings() {
+    populateSettingsForm();
+    settingsDialog.showModal();
+  },
+  openEventDetail(ev) {
+    const body = document.getElementById('detailDialogBody');
+    const title = document.getElementById('detailDialogTitle');
+    title.textContent = ev.title;
+    const timeStr = ev.isAllDay ? '全天行程' : `${formatYmd(new Date(ev.start))} ${formatHm(ev.start)} – ${formatHm(ev.end)}`;
+    body.innerHTML = `
+      <div class="detail-meta">
+        <div><strong>日曆：</strong>${escapeHtml(ev.calendarName || '')}</div>
+        <div class="tabular"><strong>時間：</strong>${escapeHtml(timeStr)}</div>
+        ${ev.location ? `<div><strong>地點：</strong>${escapeHtml(ev.location)}</div>` : ''}
+        ${ev.description ? `<div class="detail-desc">${escapeHtml(ev.description)}</div>` : ''}
+      </div>
+    `;
+    detailDialog.showModal();
+  },
+  openLessonDetail(info) {
+    const body = document.getElementById('detailDialogBody');
+    const title = document.getElementById('detailDialogTitle');
+    if (info.isVacated) {
+      title.textContent = `已調出：${info.origSubject}（${info.className}）`;
+      body.innerHTML = `
+        <div class="detail-meta">
+          <div class="tabular"><strong>日期：</strong>${escapeHtml(info.dateStr)} ${escapeHtml(info.dayName)} ${escapeHtml(info.period)}（${escapeHtml(info.timeStr)}）</div>
+          <div><strong>調後接手：</strong>${escapeHtml(info.newSubject || '空堂')}（${escapeHtml(info.newTeacher || '無')}）</div>
+          ${info.swapInfo && info.swapInfo.note ? `<div><strong>事由：</strong>${escapeHtml(info.swapInfo.note)}</div>` : ''}
+        </div>
+      `;
+    } else {
+      title.textContent = `${info.subject}（${info.className}）`;
+      body.innerHTML = `
+        <div class="detail-meta">
+          <div class="tabular"><strong>時間：</strong>${escapeHtml(info.dateStr)} ${escapeHtml(info.dayName)} ${escapeHtml(info.period)}（${escapeHtml(info.timeStr)}）</div>
+          <div><strong>授課教師：</strong>${escapeHtml(info.teacher)}</div>
+          ${info.isSwapped ? `
+            <div class="detail-swap-box">
+              <div><strong>調課紀錄：</strong>${escapeHtml((info.swapInfo && info.swapInfo.swapType) || '調課')}</div>
+              <div><strong>原排課程：</strong>${escapeHtml(info.baseSubject || '無')}（${escapeHtml(info.baseTeacher || '無')}）</div>
+              ${info.swapInfo && info.swapInfo.note ? `<div><strong>事由：</strong>${escapeHtml(info.swapInfo.note)}</div>` : ''}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+    detailDialog.showModal();
+  },
+  setCalendarMode(mode) {
+    state.ui.calendarMode = mode;
+    renderAll();
+  },
+  shiftCalendar(delta) {
+    const cur = new Date(state.ui.calendarCursor);
+    if (state.ui.calendarMode === 'month') {
+      cur.setMonth(cur.getMonth() + delta);
+    } else {
+      cur.setDate(cur.getDate() + delta * 7);
+    }
+    state.ui.calendarCursor = cur;
+    renderAll();
+    syncCalendarRangeForCursor();
+  },
+  resetCalendarToday() {
+    state.ui.calendarCursor = new Date(state.now);
+    state.ui.calendarSelectedYmd = formatYmd(state.now);
+    renderAll();
+    syncCalendarRangeForCursor();
+  },
+  selectCalendarDate(ymd) {
+    state.ui.calendarSelectedYmd = ymd;
+    renderAll();
+  },
+  toggleCalendarVisibility(calId) {
+    const set = new Set(state.config.hiddenCalendarIds || []);
+    if (set.has(calId)) set.delete(calId);
+    else set.add(calId);
+    state.config.hiddenCalendarIds = Array.from(set);
+    saveConfig(state.config);
+    renderAll();
+  },
+  shiftTimetableWeek(daysDelta) {
+    const d = new Date(state.ui.timetableMonday);
+    d.setDate(d.getDate() + daysDelta);
+    state.ui.timetableMonday = d;
+    renderAll();
+  },
+  resetTimetableWeek() {
+    state.ui.timetableMonday = getMondayOfWeek(state.now);
+    renderAll();
+  },
+  setTeacher(teacherName) {
+    state.config.selectedTeacher = teacherName;
+    saveConfig(state.config);
+    renderAll();
+  },
+  selectTaskList(listId) {
+    state.config.activeTaskListId = listId;
+    saveConfig(state.config);
+    renderAll();
+  },
+  setTaskFilter(filter) {
+    state.ui.taskFilter = filter;
+    renderAll();
+  },
+  async toggleTask(listId, taskId, completed) {
+    const list = (state.personal.tasksByList && state.personal.tasksByList[listId]) || [];
+    const target = list.find((t) => t.id === taskId);
+    if (!target) return;
+    const prevCompleted = target.completed;
+    target.completed = completed;
+    target.status = completed ? 'completed' : 'needsAction';
+    renderAll();
+
+    if (state.personal.isDemo || !state.config.personalUrl) return;
+    try {
+      await mutateTask(state.config.personalUrl, state.config.personalToken, {
+        action: 'toggleTask',
+        taskListId: listId,
+        taskId,
+        completed
+      });
+      saveSwrCache('personal', state.personal);
+    } catch (err) {
+      target.completed = prevCompleted;
+      target.status = prevCompleted ? 'completed' : 'needsAction';
+      renderAll();
+      showToast(`待辦更新失敗：${err.message}`, 'error');
+    }
+  },
+  async createTask(listId, { title, due }) {
+    const tempId = `local-${Date.now()}`;
+    const newTask = {
+      id: tempId,
+      title,
+      notes: '',
+      status: 'needsAction',
+      completed: false,
+      due: due || ''
+    };
+    if (!state.personal.tasksByList[listId]) state.personal.tasksByList[listId] = [];
+    state.personal.tasksByList[listId].unshift(newTask);
+    renderAll();
+
+    if (state.personal.isDemo || !state.config.personalUrl) {
+      showToast('已新增待辦（預覽模式）');
+      return;
+    }
+
+    try {
+      const res = await mutateTask(state.config.personalUrl, state.config.personalToken, {
+        action: 'createTask',
+        taskListId: listId,
+        title,
+        due
+      });
+      if (res && res.task) {
+        const idx = state.personal.tasksByList[listId].findIndex((t) => t.id === tempId);
+        if (idx !== -1) state.personal.tasksByList[listId][idx] = res.task;
+        saveSwrCache('personal', state.personal);
+        renderAll();
+      }
+      showToast('已新增待辦');
+    } catch (err) {
+      state.personal.tasksByList[listId] = state.personal.tasksByList[listId].filter((t) => t.id !== tempId);
+      renderAll();
+      showToast(`新增失敗：${err.message}`, 'error');
+    }
+  },
+  openTaskEdit(listId, task) {
+    state.ui.editingTask = { listId, task };
+    document.getElementById('editTaskTitle').value = task.title || '';
+    document.getElementById('editTaskNotes').value = task.notes || '';
+    document.getElementById('editTaskDue').value = task.due || '';
+    taskEditDialog.showModal();
+  },
+  async deleteTask(listId, taskId) {
+    const list = (state.personal.tasksByList && state.personal.tasksByList[listId]) || [];
+    const idx = list.findIndex((t) => t.id === taskId);
+    if (idx === -1) return;
+    const removed = list.splice(idx, 1)[0];
+    renderAll();
+
+    if (state.personal.isDemo || !state.config.personalUrl) {
+      showToast('已刪除待辦（預覽模式）');
+      return;
+    }
+
+    try {
+      await mutateTask(state.config.personalUrl, state.config.personalToken, {
+        action: 'deleteTask',
+        taskListId: listId,
+        taskId
+      });
+      saveSwrCache('personal', state.personal);
+      showToast('已刪除待辦');
+    } catch (err) {
+      list.splice(idx, 0, removed);
+      renderAll();
+      showToast(`刪除失敗：${err.message}`, 'error');
+    }
+  }
+};
+
+function setActiveTab(idx) {
+  state.ui.activePage = idx;
+  navTabs.forEach((tab, i) => {
+    const isAct = i === idx;
+    tab.classList.toggle('is-active', isAct);
+    if (isAct) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  });
+}
+
+function renderAll() {
+  renderTodayView(document.getElementById('pageToday'), state, actions);
+  renderCalendarView(document.getElementById('pageCalendar'), state, actions);
+  renderTimetableView(document.getElementById('pageTimetable'), state, actions);
+  renderTasksView(document.getElementById('pageTasks'), state, actions);
+  updateNightVeil();
+}
+
+function updateNightVeil() {
+  if (!nightVeil) return;
+  const active =
+    state.config.nightDimEnabled &&
+    isWithinNightWindow(state.now, state.config.nightDimStart, state.config.nightDimEnd);
+  nightVeil.classList.toggle('is-active', Boolean(active));
+}
+
+function setSyncText(text) {
+  if (syncDot) syncDot.textContent = text;
+}
+
+async function syncSchoolTimetable(force = false) {
+  if (!state.config.schoolUrl || !state.config.schoolToken) return;
+  try {
+    const data = await fetchTimetable(state.config.schoolUrl, state.config.schoolToken, force);
+    if (data && data.ok) {
+      state.timetable = data;
+      saveSwrCache('timetable', data);
+      state.ui.lastSyncAt = new Date();
+      setSyncText(`已同步 ${formatHm(new Date().toISOString())}`);
+      renderAll();
+    }
+  } catch (err) {
+    setSyncText('課表同步異常');
+  }
+}
+
+async function syncPersonalAll() {
+  if (!state.config.personalUrl || !state.config.personalToken) return;
+  try {
+    const cur = state.ui.calendarCursor || new Date();
+    const start = new Date(cur.getFullYear(), cur.getMonth(), 1);
+    start.setDate(start.getDate() - 7);
+    const end = new Date(cur.getFullYear(), cur.getMonth() + 2, 0);
+    end.setDate(end.getDate() + 7);
+
+    const data = await fetchPersonalBootstrap(
+      state.config.personalUrl,
+      state.config.personalToken,
+      formatYmd(start),
+      formatYmd(end)
+    );
+    if (data && data.ok) {
+      state.personal = { ...data, isDemo: false };
+      saveSwrCache('personal', state.personal);
+      state.ui.lastSyncAt = new Date();
+      setSyncText(`已同步 ${formatHm(new Date().toISOString())}`);
+      renderAll();
+    }
+  } catch {
+    setSyncText('個人資料同步異常');
+  }
+}
+
+async function syncCalendarRangeForCursor() {
+  if (!state.config.personalUrl || !state.config.personalToken) return;
+  const cur = state.ui.calendarCursor;
+  const start = new Date(cur.getFullYear(), cur.getMonth(), 1);
+  start.setDate(start.getDate() - 7);
+  const end = new Date(cur.getFullYear(), cur.getMonth() + 2, 0);
+  end.setDate(end.getDate() + 7);
+  try {
+    const res = await fetchCalendarRange(
+      state.config.personalUrl,
+      state.config.personalToken,
+      formatYmd(start),
+      formatYmd(end)
+    );
+    if (res && res.ok) {
+      state.personal.calendars = res.calendars;
+      state.personal.events = res.events;
+      saveSwrCache('personal', state.personal);
+      renderAll();
+    }
+  } catch {}
+}
+
+function populateSettingsForm() {
+  document.getElementById('cfgSchoolUrl').value = state.config.schoolUrl || '';
+  document.getElementById('cfgSchoolToken').value = state.config.schoolToken || '';
+  document.getElementById('cfgPersonalUrl').value = state.config.personalUrl || '';
+  document.getElementById('cfgPersonalToken').value = state.config.personalToken || '';
+  document.getElementById('cfgNightDim').checked = Boolean(state.config.nightDimEnabled);
+
+  const teacherSel = document.getElementById('cfgTeacherSelect');
+  const teachers = (state.timetable && state.timetable.teachers) || [];
+  teacherSel.innerHTML = `<option value="">請選擇教師…</option>` +
+    teachers.map((t) => `<option value="${escapeHtml(t)}" ${t === state.config.selectedTeacher ? 'selected' : ''}>${escapeHtml(t)} 老師</option>`).join('');
+}
+
+function formatHm(isoStr) {
+  const d = new Date(isoStr);
+  if (isNaN(d.getTime())) return '';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+// 綁定頂部導覽與對話框
+navTabs.forEach((tab) => {
+  tab.addEventListener('click', () => {
+    actions.goToPage(parseInt(tab.dataset.navPage, 10));
+  });
+});
+
+bindHorizontalSnapSync(scroller, pages, (idx) => {
+  setActiveTab(idx);
+});
+
+wakeBtn?.addEventListener('click', () => wakeLock.toggle());
+
+fsBtn?.addEventListener('click', () => {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  } else {
+    document.exitFullscreen?.().catch(() => {});
+  }
+});
+
+settingsBtn?.addEventListener('click', () => actions.openSettings());
+
+refreshBtn?.addEventListener('click', async () => {
+  setSyncText('同步中…');
+  await Promise.all([syncSchoolTimetable(true), syncPersonalAll()]);
+  showToast('已完成即時同步');
+});
+
+document.getElementById('settingsForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  state.config.schoolUrl = document.getElementById('cfgSchoolUrl').value.trim();
+  state.config.schoolToken = document.getElementById('cfgSchoolToken').value.trim();
+  state.config.personalUrl = document.getElementById('cfgPersonalUrl').value.trim();
+  state.config.personalToken = document.getElementById('cfgPersonalToken').value.trim();
+  state.config.selectedTeacher = document.getElementById('cfgTeacherSelect').value.trim();
+  state.config.nightDimEnabled = document.getElementById('cfgNightDim').checked;
+  saveConfig(state.config);
+  settingsDialog.close();
+  setSyncText('連線測試中…');
+  await Promise.all([syncSchoolTimetable(true), syncPersonalAll()]);
+  showToast('設定已儲存並同步');
+});
+
+document.getElementById('testConnBtn')?.addEventListener('click', async () => {
+  const sUrl = document.getElementById('cfgSchoolUrl').value.trim();
+  const sTok = document.getElementById('cfgSchoolToken').value.trim();
+  const pUrl = document.getElementById('cfgPersonalUrl').value.trim();
+  const pTok = document.getElementById('cfgPersonalToken').value.trim();
+  const msgs = [];
+  if (sUrl && sTok) {
+    try {
+      const r = await pingSchoolApi(sUrl, sTok);
+      msgs.push(`學校課表：成功 (${r.school || 'OK'})`);
+    } catch (err) {
+      msgs.push(`學校課表：失敗 (${err.message})`);
+    }
+  }
+  if (pUrl && pTok) {
+    try {
+      const r = await pingPersonalApi(pUrl, pTok);
+      msgs.push(`個人日曆/待辦：成功 (${r.calendarCount} 日曆, ${r.taskListCount} 清單)`);
+    } catch (err) {
+      msgs.push(`個人日曆/待辦：失敗 (${err.message})`);
+    }
+  }
+  showToast(msgs.length ? msgs.join(' ｜ ') : '請先填入 API 網址與 Token');
+});
+
+document.getElementById('copySetupUrlBtn')?.addEventListener('click', async () => {
+  const url = buildSetupHashUrl(state.config);
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast('已複製平板一鍵設定連結');
+  } catch {
+    showToast('複製失敗，請手動儲存後複製');
+  }
+});
+
+document.getElementById('taskEditForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const editing = state.ui.editingTask;
+  if (!editing) return;
+  const title = document.getElementById('editTaskTitle').value.trim();
+  const notes = document.getElementById('editTaskNotes').value.trim();
+  const due = document.getElementById('editTaskDue').value;
+  if (!title) return;
+
+  editing.task.title = title;
+  editing.task.notes = notes;
+  editing.task.due = due;
+  taskEditDialog.close();
+  renderAll();
+
+  if (state.personal.isDemo || !state.config.personalUrl) return;
+  try {
+    await mutateTask(state.config.personalUrl, state.config.personalToken, {
+      action: 'updateTask',
+      taskListId: editing.listId,
+      taskId: editing.task.id,
+      title,
+      notes,
+      due
+    });
+    saveSwrCache('personal', state.personal);
+    showToast('已更新待辦');
+  } catch (err) {
+    showToast(`更新失敗：${err.message}`, 'error');
+  }
+});
+
+// 啟動渲染與計時器
+renderAll();
+syncSchoolTimetable(false);
+syncPersonalAll();
+
+setInterval(() => {
+  state.now = new Date();
+  const clockEl = document.querySelector('.clock-time');
+  if (clockEl) {
+    const hh = String(state.now.getHours()).padStart(2, '0');
+    const mm = String(state.now.getMinutes()).padStart(2, '0');
+    const ss = String(state.now.getSeconds()).padStart(2, '0');
+    clockEl.innerHTML = `${hh}:${mm}<span class="clock-sec">:${ss}</span>`;
+  }
+  if (state.now.getSeconds() === 0) {
+    renderAll();
+  }
+}, 1000);
+
+setInterval(() => syncSchoolTimetable(false), 90 * 1000);
+setInterval(() => syncPersonalAll(), 5 * 60 * 1000);
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}

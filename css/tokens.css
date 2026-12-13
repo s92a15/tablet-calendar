@@ -1,0 +1,126 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: coral (dealt 3/3, seed landscape-tablet-fullscreen-electronic-5b1d·a2b47bbf·2026-12-13·r0) · contrast: pass · v2.0.0 */
+/* Critique: Warm cotton-on-felt-desk stationery system with coral live-period anchor, amber swap badges, and 6 restrained semantic category bars; zero literal colors past :root. */
+
+:root {
+  /* Surfaces & Ink (Coral Theme) */
+  --color-paper: oklch(97% 0.006 55);
+  --color-paper-2: oklch(94.5% 0.007 55);
+  --color-paper-3: oklch(91.5% 0.009 55);
+  --color-cotton: oklch(99% 0.004 80);
+  --color-desk: oklch(94.3% 0.008 64);
+
+  --color-ink: oklch(21% 0.012 38);
+  --color-ink-2: oklch(30% 0.013 40);
+  --color-muted: oklch(47% 0.013 45);
+  --color-rule: oklch(87% 0.009 55);
+  --color-rule-2: oklch(80% 0.011 55);
+
+  /* Primary Coral Accent (Live Period / Today / Primary Action) */
+  --color-accent: oklch(54% 0.17 29);
+  --color-accent-soft: oklch(95% 0.032 29);
+  --color-accent-border: oklch(82% 0.08 29);
+  --color-accent-ink: oklch(99% 0.004 80);
+  --color-accent-2: oklch(52% 0.17 29);
+  --color-focus: oklch(54% 0.17 30);
+
+  /* Amber Swap Indicator (調課標示) */
+  --color-swap-bg: oklch(95.5% 0.045 82);
+  --color-swap-ink: oklch(40% 0.12 62);
+  --color-swap-border: oklch(78% 0.13 78);
+
+  /* Status Colors */
+  --color-ok: oklch(48% 0.13 152);
+  --color-ok-bg: oklch(95% 0.035 152);
+  --color-danger: oklch(52% 0.18 22);
+  --color-danger-bg: oklch(95% 0.035 22);
+  --color-backdrop: oklch(18% 0.01 40 / 0.45);
+  --color-night-veil: oklch(8% 0.01 40 / 0.42);
+
+  /* 6 Restrained Semantic Category Palettes (Contrast >= 4.5:1) */
+  --cat-1-bg: oklch(95% 0.025 245);
+  --cat-1-ink: oklch(32% 0.09 245);
+  --cat-1-bar: oklch(56% 0.15 245);
+
+  --cat-2-bg: oklch(95% 0.025 195);
+  --cat-2-ink: oklch(31% 0.08 195);
+  --cat-2-bar: oklch(54% 0.13 195);
+
+  --cat-3-bg: oklch(95% 0.028 150);
+  --cat-3-ink: oklch(31% 0.09 150);
+  --cat-3-bar: oklch(53% 0.13 150);
+
+  --cat-4-bg: oklch(95.5% 0.035 80);
+  --cat-4-ink: oklch(35% 0.1 65);
+  --cat-4-bar: oklch(64% 0.15 72);
+
+  --cat-5-bg: oklch(95% 0.03 28);
+  --cat-5-ink: oklch(36% 0.11 28);
+  --cat-5-bar: oklch(60% 0.16 29);
+
+  --cat-6-bg: oklch(95% 0.025 320);
+  --cat-6-ink: oklch(34% 0.09 320);
+  --cat-6-bar: oklch(55% 0.14 320);
+
+  /* Typography */
+  --font-display: "General Sans", "Noto Sans TC", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-body: "General Sans", "Noto Sans TC", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Scale & Radii */
+  --radius-card: 12px;
+  --radius-sm: 8px;
+  --radius-pill: 999px;
+
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 14px;
+  --space-lg: 20px;
+  --space-xl: 28px;
+
+  /* Elevation & Borders */
+  --shadow-card: 0 1px 2px oklch(20% 0.01 35 / 0.05), 0 4px 12px -4px oklch(20% 0.01 35 / 0.06);
+  --shadow-lift: 0 8px 20px -6px oklch(20% 0.01 35 / 0.12);
+  --shadow-dialog: 0 20px 48px -12px oklch(15% 0.01 35 / 0.28);
+
+  /* Motion */
+  --dur-micro: 140ms;
+  --dur-short: 240ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow-x: clip;
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
