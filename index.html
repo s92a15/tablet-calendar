@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="電子日曆" />
@@ -22,7 +22,8 @@
 <body>
   <div id="nightVeil" class="night-veil" aria-hidden="true"></div>
 
-  <header class="topbar">
+  <div class="app-shell">
+    <header class="topbar">
     <nav class="topbar-tabs" aria-label="主要頁面切換">
       <button type="button" class="nav-tab is-active" data-nav-page="0" aria-current="page">
         <span class="nav-icon" aria-hidden="true">
@@ -74,6 +75,7 @@
     <section id="pageTimetable" class="snap-page" aria-label="個人課表"></section>
     <section id="pageTasks" class="snap-page" aria-label="待辦事項"></section>
   </main>
+  </div>
 
   <button type="button" id="exitKioskBtn" class="exit-kiosk-btn" hidden aria-label="離開全螢幕">離開全螢幕</button>
 
