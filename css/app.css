@@ -426,6 +426,25 @@
   font-weight: 600;
 }
 
+.class-badge--hero {
+  padding: var(--space-xs) var(--space-12);
+  border-radius: var(--radius-sm);
+  font-size: calc(var(--subject-size) * 0.82 * var(--live-scale, 1));
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.live-next-heading {
+  font-size: calc(14px * var(--live-scale, 1));
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.live-countdown.is-soon {
+  color: var(--color-accent-2);
+  font-weight: 600;
+}
+
 .swap-badge,
 .swap-tag {
   display: inline-flex;

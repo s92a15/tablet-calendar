@@ -142,50 +142,95 @@ function renderLiveLessonCard(live, teacherName, timetable) {
     const lesson = live.lesson;
     const cat = lesson ? getSubjectCategoryIndex(lesson.subject) : 1;
     const pct = Math.round((live.progressRatio || 0) * 100);
-    return `
-      <div class="live-status-row">
-        <span class="status-pill is-active">${escapeHtml(live.currentPeriod)} ${escapeHtml(live.label)}</span>
-        <span class="live-time tabular">${escapeHtml(live.timeStr)}</span>
-      </div>
-      ${lesson ? `
+    if (lesson) {
+      return `
+        <div class="live-status-row">
+          <span class="status-pill is-active">${escapeHtml(live.currentPeriod)} 上課中</span>
+          <span class="live-time tabular">${escapeHtml(live.timeStr)}</span>
+        </div>
         <div class="live-subject-row">
-          <span class="cat-dot cat-${cat}"></span>
+          <span class="class-badge class-badge--hero cat-bg-${cat}">${escapeHtml(lesson.className)}</span>
           <div class="live-subject">${escapeHtml(lesson.subject)}</div>
-          <span class="class-badge">${escapeHtml(lesson.className)}</span>
           ${lesson.isSwapped ? `<span class="swap-badge">${ICONS.swap} 調課</span>` : ''}
         </div>
         ${lesson.isSwapped && lesson.baseSubject ? `<div class="live-swap-note">原排：${escapeHtml(lesson.baseSubject)}（${escapeHtml(lesson.baseTeacher || '無')}）</div>` : ''}
+        <div class="progress-track" aria-label="本節課進度 ${pct}%">
+          <div class="progress-fill" style="transform: scaleX(${live.progressRatio || 0})"></div>
+        </div>
+        <div class="live-footer tabular">
+          <span>剩 <strong>${live.remainingMinutes}</strong> 分鐘下課</span>
+          ${live.nextTeachingLesson ? `<span>下堂 ${escapeHtml(live.nextTeachingPeriod)} ${escapeHtml(live.nextTeachingLesson.className)} ${escapeHtml(live.nextTeachingLesson.subject)}</span>` : ''}
+        </div>
+      `;
+    }
+
+    const nl = live.nextTeachingLesson;
+    const nextCat = nl ? getSubjectCategoryIndex(nl.subject) : 1;
+    return `
+      <div class="live-status-row">
+        <span class="status-pill">${escapeHtml(live.currentPeriod)} 空堂備課</span>
+        <span class="live-time tabular">${escapeHtml(live.timeStr)}</span>
+      </div>
+      ${nl ? `
+        <div class="live-next-heading">下一堂 ${escapeHtml(live.nextTeachingPeriod)} <span class="tabular">${escapeHtml(live.nextTeachingTimeStr || '')}</span></div>
+        <div class="live-subject-row">
+          <span class="class-badge class-badge--hero cat-bg-${nextCat}">${escapeHtml(nl.className)}</span>
+          <div class="live-subject">${escapeHtml(nl.subject)}</div>
+          ${nl.isSwapped ? `<span class="swap-badge">${ICONS.swap} 調課</span>` : ''}
+        </div>
+        ${nl.isSwapped && nl.baseSubject ? `<div class="live-swap-note">原排：${escapeHtml(nl.baseSubject)}（${escapeHtml(nl.baseTeacher || '無')}）</div>` : ''}
+        <div class="progress-track" aria-label="本節課進度 ${pct}%">
+          <div class="progress-fill" style="transform: scaleX(${live.progressRatio || 0})"></div>
+        </div>
+        <div class="live-footer tabular">
+          <span>距 ${escapeHtml(live.nextTeachingPeriod)} 上課 <strong>${live.minutesUntilNextTeaching}</strong> 分鐘</span>
+        </div>
       ` : `
         <div class="live-subject-row">
-          <div class="live-subject is-free">空堂備課時間</div>
+          <div class="live-subject is-free">今日後續已無排課</div>
+        </div>
+        <div class="progress-track" aria-label="本節課進度 ${pct}%">
+          <div class="progress-fill" style="transform: scaleX(${live.progressRatio || 0})"></div>
+        </div>
+        <div class="live-footer tabular">
+          <span>本節空堂剩 <strong>${live.remainingMinutes}</strong> 分鐘</span>
         </div>
       `}
-      <div class="progress-track" aria-label="本節課進度 ${pct}%">
-        <div class="progress-fill" style="transform: scaleX(${live.progressRatio || 0})"></div>
-      </div>
-      <div class="live-footer tabular">
-        <span>距離下課還有 <strong>${live.remainingMinutes}</strong> 分鐘</span>
-        ${live.nextLesson ? `<span>下節：${escapeHtml(live.nextPeriod)} ${escapeHtml(live.nextLesson.subject)}（${escapeHtml(live.nextLesson.className)}）</span>` : ''}
-      </div>
     `;
   }
 
   if (live.state === 'break' || live.state === 'before_school') {
+    const nl = live.nextTeachingLesson || live.nextLesson;
+    const np = live.nextTeachingPeriod || live.nextPeriod;
+    const nt = live.nextTeachingTimeStr || live.nextTimeStr;
+    const mins = live.minutesUntilNextTeaching ?? live.minutesUntilNext;
+    if (nl) {
+      const nextCat = getSubjectCategoryIndex(nl.subject);
+      return `
+        <div class="live-status-row">
+          <span class="status-pill ${mins <= 10 ? 'is-active' : ''}">下一節 ${escapeHtml(np || '')}</span>
+          ${nt ? `<span class="live-time tabular">${escapeHtml(nt)}</span>` : ''}
+        </div>
+        <div class="live-subject-row">
+          <span class="class-badge class-badge--hero cat-bg-${nextCat}">${escapeHtml(nl.className)}</span>
+          <div class="live-subject">${escapeHtml(nl.subject)}</div>
+          ${nl.isSwapped ? `<span class="swap-badge">${ICONS.swap} 調課</span>` : ''}
+        </div>
+        ${nl.isSwapped && nl.baseSubject ? `<div class="live-swap-note">原排：${escapeHtml(nl.baseSubject)}（${escapeHtml(nl.baseTeacher || '無')}）</div>` : ''}
+        <div class="live-footer tabular">
+          <span>${escapeHtml(live.label)}</span>
+          <span class="live-countdown ${mins <= 10 ? 'is-soon' : ''}">距離上課 <strong>${mins}</strong> 分鐘</span>
+        </div>
+      `;
+    }
     return `
       <div class="live-status-row">
         <span class="status-pill">${escapeHtml(live.label)}</span>
-        ${live.nextTimeStr ? `<span class="live-time tabular">下節 ${escapeHtml(live.nextTimeStr)}</span>` : ''}
+        ${nt ? `<span class="live-time tabular">${escapeHtml(nt)}</span>` : ''}
       </div>
       <div class="live-subject-row">
-        <div class="live-subject is-free">距離 ${escapeHtml(live.nextPeriod || '上課')} 還有 ${live.minutesUntilNext} 分鐘</div>
+        <div class="live-subject is-free">今日剩餘皆為空堂</div>
       </div>
-      ${live.nextLesson ? `
-        <div class="live-next-preview">
-          <span>下一節課：</span>
-          <strong>${escapeHtml(live.nextLesson.subject)}（${escapeHtml(live.nextLesson.className)}）</strong>
-          ${live.nextLesson.isSwapped ? `<span class="swap-badge">${ICONS.swap} 調課</span>` : ''}
-        </div>
-      ` : '<div class="live-next-preview">下一節為空堂</div>'}
     `;
   }
 

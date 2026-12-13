@@ -97,6 +97,10 @@ test('getLivePeriodStatus handles in_class, break, after_school, and weekend', (
   const onBreak = getLivePeriodStatus(new Date(2026, 11, 14, 9, 25, 0), '王小明', mockTimetable);
   assert.equal(onBreak.state, 'break');
   assert.equal(onBreak.minutesUntilNext, 5);
+  assert.equal(onBreak.nextTeachingPeriod, '第3節');
+  assert.equal(onBreak.nextTeachingLesson.className, '二甲');
+  assert.equal(onBreak.nextTeachingLesson.subject, '自然');
+  assert.equal(onBreak.minutesUntilNextTeaching, 65);
 
   const afterSchool = getLivePeriodStatus(new Date(2026, 11, 14, 16, 30, 0), '王小明', mockTimetable);
   assert.equal(afterSchool.state, 'after_school');

@@ -218,6 +218,7 @@ export function getLivePeriodStatus(nowDate, teacherName, timetableData) {
       const remainingMinutes = Math.max(1, Math.ceil((slot.range.end * 60 - nowSecondsTotal) / 60));
       const progressRatio = Math.min(1, Math.max(0, elapsedSec / totalSec));
       const nextSlot = findNextTeachingOrSlot(parsedSlots, i + 1);
+      const nextTeaching = findNextTeachingSlot(parsedSlots, i + 1);
       return {
         state: 'in_class',
         label: '上課中',
@@ -229,7 +230,11 @@ export function getLivePeriodStatus(nowDate, teacherName, timetableData) {
         vacated: slot.cell && slot.cell.vacated.length ? slot.cell.vacated[0] : null,
         nextPeriod: nextSlot ? nextSlot.period : null,
         nextTimeStr: nextSlot ? nextSlot.timeStr : null,
-        nextLesson: nextSlot && nextSlot.cell && nextSlot.cell.active.length ? nextSlot.cell.active[0] : null
+        nextLesson: nextSlot && nextSlot.cell && nextSlot.cell.active.length ? nextSlot.cell.active[0] : null,
+        nextTeachingPeriod: nextTeaching ? nextTeaching.period : null,
+        nextTeachingTimeStr: nextTeaching ? nextTeaching.timeStr : null,
+        nextTeachingLesson: nextTeaching ? nextTeaching.cell.active[0] : null,
+        minutesUntilNextTeaching: nextTeaching ? Math.max(1, nextTeaching.range.start - nowMinutes) : null
       };
     }
   }
@@ -237,6 +242,7 @@ export function getLivePeriodStatus(nowDate, teacherName, timetableData) {
   // 課前
   if (nowMinutes < parsedSlots[0].range.start) {
     const firstTeaching = findNextTeachingOrSlot(parsedSlots, 0) || parsedSlots[0];
+    const nextTeaching = findNextTeachingSlot(parsedSlots, 0);
     const minsUntil = firstTeaching.range.start - nowMinutes;
     return {
       state: 'before_school',
@@ -246,7 +252,11 @@ export function getLivePeriodStatus(nowDate, teacherName, timetableData) {
       lesson: null,
       nextPeriod: firstTeaching.period,
       nextTimeStr: firstTeaching.timeStr,
-      nextLesson: firstTeaching.cell && firstTeaching.cell.active.length ? firstTeaching.cell.active[0] : null
+      nextLesson: firstTeaching.cell && firstTeaching.cell.active.length ? firstTeaching.cell.active[0] : null,
+      nextTeachingPeriod: nextTeaching ? nextTeaching.period : null,
+      nextTeachingTimeStr: nextTeaching ? nextTeaching.timeStr : null,
+      nextTeachingLesson: nextTeaching ? nextTeaching.cell.active[0] : null,
+      minutesUntilNextTeaching: nextTeaching ? Math.max(1, nextTeaching.range.start - nowMinutes) : null
     };
   }
 
@@ -256,6 +266,7 @@ export function getLivePeriodStatus(nowDate, teacherName, timetableData) {
     const nxt = parsedSlots[i + 1];
     if (nowMinutes >= cur.range.end && nowMinutes < nxt.range.start) {
       const minsUntil = nxt.range.start - nowMinutes;
+      const nextTeaching = findNextTeachingSlot(parsedSlots, i + 1);
       return {
         state: 'break',
         label: '下課休息',
@@ -264,7 +275,11 @@ export function getLivePeriodStatus(nowDate, teacherName, timetableData) {
         lesson: null,
         nextPeriod: nxt.period,
         nextTimeStr: nxt.timeStr,
-        nextLesson: nxt.cell && nxt.cell.active.length ? nxt.cell.active[0] : null
+        nextLesson: nxt.cell && nxt.cell.active.length ? nxt.cell.active[0] : null,
+        nextTeachingPeriod: nextTeaching ? nextTeaching.period : null,
+        nextTeachingTimeStr: nextTeaching ? nextTeaching.timeStr : null,
+        nextTeachingLesson: nextTeaching ? nextTeaching.cell.active[0] : null,
+        minutesUntilNextTeaching: nextTeaching ? Math.max(1, nextTeaching.range.start - nowMinutes) : null
       };
     }
   }
@@ -278,6 +293,15 @@ export function getLivePeriodStatus(nowDate, teacherName, timetableData) {
     nextPeriod: null,
     nextLesson: null
   };
+}
+
+function findNextTeachingSlot(slots, startIdx) {
+  for (let i = startIdx; i < slots.length; i++) {
+    if (slots[i].cell && slots[i].cell.active.length > 0) {
+      return slots[i];
+    }
+  }
+  return null;
 }
 
 function findNextTeachingOrSlot(slots, startIdx) {
