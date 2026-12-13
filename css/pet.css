@@ -1,4 +1,4 @@
-// FILE: css/pet.css
+/* Pet Overlay Styles (css/pet.css) */
 .pet-stage {
   position: fixed;
   inset: 0;
@@ -20,8 +20,8 @@
   position: absolute;
   left: 0;
   top: 0;
-  width: 64px;
-  height: 64px;
+  width: 78px;
+  height: 78px;
   z-index: 3;
   pointer-events: none;
   transform-origin: center bottom;
@@ -235,4 +235,52 @@
         calc(var(--pet-py, 0px) + var(--pet-dy, -36px) * 0.25),
         0
       )
-      scale(1.08)
+      scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(
+        calc(var(--pet-px, 0px) + var(--pet-dx, 0px)),
+        calc(var(--pet-py, 0px) + var(--pet-dy, -36px)),
+        0
+      )
+      scale(0.85);
+  }
+}
+
+@keyframes pet-zzz-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--pet-px, 0px), var(--pet-py, 0px), 0) scale(0.7);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(
+        calc(var(--pet-px, 0px) + 14px),
+        calc(var(--pet-py, 0px) - 34px),
+        0
+      )
+      scale(1.1);
+  }
+}
+
+@keyframes pet-paw-fade {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(var(--pet-px, 0px), var(--pet-py, 0px), 0) scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--pet-px, 0px), var(--pet-py, 0px), 0) scale(1.05);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-actor.is-bobbing .pet-sprite-btn,
+  .pet-wheel-spin {
+    animation: none;
+  }
+}
