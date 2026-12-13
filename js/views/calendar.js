@@ -1,18 +1,39 @@
 // FILE: js/views/calendar.js
 /**
- * Page 2: Google 日曆（月檢視 + 週檢視 + 多日曆篩選） (js/views/calendar.js)
+ * Page 2: Google 日曆（月檢視 + 週檢視 + 日檢視） (js/views/calendar.js)
  */
 import { formatYmd, getMondayOfWeek, getWeekdayName } from '../timetable-engine.js';
 import { ICONS, escapeHtml } from '../ui-helpers.js';
 
+export function getEventLiveState(ev, nowMs, leadMinutes = 10) {
+  if (!ev || ev.isAllDay || !ev.start || !ev.end) {
+    return { state: null, badge: '' };
+  }
+  const now = nowMs instanceof Date ? nowMs.getTime() : Number(nowMs);
+  const sMs = new Date(ev.start).getTime();
+  const eMs = new Date(ev.end).getTime();
+  if (!Number.isFinite(now) || !Number.isFinite(sMs) || !Number.isFinite(eMs)) {
+    return { state: null, badge: '' };
+  }
+  if (now >= sMs && now < eMs) {
+    const mins = Math.max(1, Math.ceil((eMs - now) / 60000));
+    return { state: 'now', badge: `進行中 剩 ${mins} 分鐘` };
+  }
+  const leadMs = Math.max(0, Number(leadMinutes) || 0) * 60 * 1000;
+  if (now >= sMs - leadMs && now < sMs) {
+    const mins = Math.max(1, Math.ceil((sMs - now) / 60000));
+    return { state: 'soon', badge: `${mins} 分鐘後` };
+  }
+  return { state: null, badge: '' };
+}
+
 export function renderCalendarView(container, state, actions) {
   const viewMode = state.ui.calendarMode || 'month';
   const cursor = state.ui.calendarCursor || new Date();
-  const selectedYmd = state.ui.calendarSelectedYmd || formatYmd(state.now || new Date());
-  const todayYmd = formatYmd(state.now || new Date());
+  const nowDate = state.now || new Date();
+  const selectedYmd = state.ui.calendarSelectedYmd || formatYmd(nowDate);
+  const todayYmd = formatYmd(nowDate);
   const hiddenSet = new Set(state.config.hiddenCalendarIds || []);
-  const calendars = state.personal.calendars || [];
-  const showAccountTag = hasMultipleAccounts(calendars);
 
   const visibleEvents = (state.personal.events || []).filter((ev) => !hiddenSet.has(ev.calendarId));
 
@@ -35,25 +56,6 @@ export function renderCalendarView(container, state, actions) {
         </div>
 
         <div class="toolbar-right">
-          <div class="cal-filter-row" aria-label="日曆篩選">
-            ${calendars.map((cal) => {
-              const active = !hiddenSet.has(cal.id);
-              const dotColor = cal.accountColorKey
-                ? `var(--acct-${escapeHtml(cal.accountColorKey)}-bar)`
-                : escapeHtml(cal.color || 'var(--color-accent)');
-              const acctLabel = cal.accountLabel || cal.accountEmail || '';
-              const acctTag = showAccountTag && acctLabel
-                ? `<span class="cal-acct-tag${cal.accountColorKey ? ` acct-tone-${escapeHtml(cal.accountColorKey)}` : ''}">${escapeHtml(acctLabel)}</span>`
-                : '';
-              return `
-                <button type="button" class="cal-chip ${active ? 'is-on' : ''}" data-cal-toggle="${escapeHtml(cal.id)}">
-                  <span class="cal-chip-dot" style="background-color: ${dotColor}"></span>
-                  ${acctTag}
-                  <span>${escapeHtml(cal.name)}</span>
-                </button>
-              `;
-            }).join('')}
-          </div>
           <div class="segmented" role="group" aria-label="檢視切換">
             <button type="button" class="seg-btn ${viewMode === 'week' ? 'is-active' : ''}" data-cal-mode="week">週</button>
             <button type="button" class="seg-btn ${viewMode === 'month' ? 'is-active' : ''}" data-cal-mode="month">月</button>
@@ -66,8 +68,8 @@ export function renderCalendarView(container, state, actions) {
         ${viewMode === 'month'
           ? renderMonthLayout(cursor, todayYmd, selectedYmd, visibleEvents)
           : viewMode === 'week'
-            ? renderWeekLayout(cursor, todayYmd, visibleEvents)
-            : renderDayLayout(cursor, visibleEvents, state.now || new Date())}
+            ? renderWeekLayout(cursor, todayYmd, visibleEvents, nowDate)
+            : renderDayLayout(cursor, visibleEvents, nowDate)}
       </div>
     </div>
   `;
@@ -99,15 +101,6 @@ export function renderCalendarView(container, state, actions) {
       if (ev) actions.openEventDetail(ev);
     });
   });
-}
-
-function hasMultipleAccounts(calendars) {
-  const keys = new Set();
-  for (const cal of calendars || []) {
-    const acctKey = cal && (cal.accountEmail || cal.accountLabel);
-    if (acctKey) keys.add(acctKey);
-  }
-  return keys.size >= 2;
 }
 
 function getEventToneAttrs(ev) {
@@ -176,8 +169,9 @@ function renderMonthLayout(cursor, todayYmd, selectedYmd, events) {
   `;
 }
 
-function renderWeekLayout(cursor, todayYmd, events) {
+function renderWeekLayout(cursor, todayYmd, events, nowDate = new Date()) {
   const monday = getMondayOfWeek(cursor);
+  const nowMs = nowDate.getTime();
   const days = [];
   for (let i = 0; i < 7; i++) {
     const dt = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
@@ -194,10 +188,12 @@ function renderWeekLayout(cursor, todayYmd, events) {
           ${dayEvents.length
             ? dayEvents.map((ev) => {
                 const t = ev.isAllDay ? '全天' : formatHm(ev.start);
+                const live = getEventLiveState(ev, nowMs);
+                const liveClass = live.state === 'now' ? 'is-now' : (live.state === 'soon' ? 'is-soon' : '');
                 const { toneClass, borderStyle } = getEventToneAttrs(ev);
                 return `
-                  <button type="button" class="week-ev-card${toneClass ? ` ${toneClass}` : ''}" data-event-id="${escapeHtml(ev.id)}"${borderStyle}>
-                    <span class="week-ev-time tabular">${escapeHtml(t)}</span>
+                  <button type="button" class="week-ev-card${liveClass ? ` ${liveClass}` : ''}${toneClass ? ` ${toneClass}` : ''}" data-event-id="${escapeHtml(ev.id)}"${borderStyle}>
+                    <div class="week-ev-head"><span class="week-ev-time tabular">${escapeHtml(t)}</span>${live.badge ? `<span class="ev-live-badge is-${live.state}">${escapeHtml(live.badge)}</span>` : ''}</div>
                     <span class="week-ev-title">${escapeHtml(ev.title)}</span>
                   </button>
                 `;
@@ -210,7 +206,7 @@ function renderWeekLayout(cursor, todayYmd, events) {
   return `<div class="week-grid-7">${days.join('')}</div>`;
 }
 
-function renderDayLayout(cursor, events, nowDate) {
+function renderDayLayout(cursor, events, nowDate = new Date()) {
   const ymd = formatYmd(cursor);
   const dayEvents = getEventsForDay(events, ymd);
   const allDay = dayEvents.filter((e) => e.isAllDay);
@@ -238,22 +234,15 @@ function renderDayLayout(cursor, events, nowDate) {
       <div class="day-timeline">
         ${timed.length
           ? timed.map((ev) => {
-              const sMs = new Date(ev.start).getTime();
-              const eMs = new Date(ev.end).getTime();
-              const isNow = nowMs >= sMs && nowMs < eMs;
-              const isSoon = !isNow && nowMs >= sMs - 10 * 60 * 1000 && nowMs < sMs;
-              const badge = isNow
-                ? `進行中 · 剩 ${Math.max(1, Math.ceil((eMs - nowMs) / 60000))} 分鐘`
-                : isSoon
-                  ? `${Math.max(1, Math.ceil((sMs - nowMs) / 60000))} 分鐘後開始`
-                  : '';
+              const live = getEventLiveState(ev, nowMs);
+              const liveClass = live.state === 'now' ? 'is-now' : (live.state === 'soon' ? 'is-soon' : '');
               const { toneClass, borderStyle } = getEventToneAttrs(ev);
               return `
-                <button type="button" class="day-event-card ${isNow ? 'is-now' : ''} ${isSoon ? 'is-soon' : ''}${toneClass ? ` ${toneClass}` : ''}" data-event-id="${escapeHtml(ev.id)}"${borderStyle}>
+                <button type="button" class="day-event-card${liveClass ? ` ${liveClass}` : ''}${toneClass ? ` ${toneClass}` : ''}" data-event-id="${escapeHtml(ev.id)}"${borderStyle}>
                   <div class="day-ev-top">
                     <span class="day-ev-time tabular">${escapeHtml(formatHm(ev.start))} – ${escapeHtml(formatHm(ev.end))}</span>
                     <span class="day-ev-cal">${escapeHtml(ev.calendarName || '')}</span>
-                    ${badge ? `<span class="status-pill is-active">${escapeHtml(badge)}</span>` : ''}
+                    ${live.badge ? `<span class="ev-live-badge is-${live.state}">${escapeHtml(live.badge)}</span>` : ''}
                   </div>
                   <div class="day-ev-title">${escapeHtml(ev.title)}</div>
                   ${ev.location ? `<div class="day-ev-meta">${ICONS.mapPin} ${escapeHtml(ev.location)}</div>` : ''}

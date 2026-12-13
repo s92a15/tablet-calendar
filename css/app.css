@@ -17,20 +17,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.night-veil {
-  position: fixed;
-  inset: 0;
-  background-color: var(--color-night-veil);
-  pointer-events: none;
-  opacity: 0;
-  z-index: 900;
-  transition: opacity var(--dur-short) var(--ease-out);
-}
-
-.night-veil.is-active {
-  opacity: 1;
-}
-
 /* App Shell Containment */
 .app-shell {
   position: fixed;
@@ -310,7 +296,7 @@
 /* Page 1: Today Overview */
 .today-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   gap: var(--grid-gap);
   max-width: 1440px;
   margin: 0 auto;
@@ -329,7 +315,7 @@
 
 .today-right {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1.15fr);
+  grid-template-rows: minmax(0, 0.85fr) minmax(0, 1.15fr);
   gap: var(--grid-gap);
   min-width: 0;
   min-height: 0;
@@ -1572,14 +1558,18 @@ body.is-kiosk .page-scroller {
   height: 100dvh;
 }
 
+body.is-kiosk .snap-page {
+  padding-top: max(var(--page-pad), env(safe-area-inset-top, 0px));
+}
+
 body.is-kiosk .view-toolbar,
-body.is-kiosk .today-right .panel-head:first-child {
+body.is-kiosk .today-right > :first-child {
   padding-right: calc(var(--toolbar-h) + var(--space-sm));
 }
 
 .exit-kiosk-btn {
   position: fixed;
-  top: var(--page-pad);
+  top: max(var(--page-pad), env(safe-area-inset-top, 0px));
   right: var(--page-pad);
   z-index: 80;
   width: var(--toolbar-h);
@@ -2045,4 +2035,51 @@ body.is-kiosk .today-right .panel-head:first-child {
 
 .acct-swatch-btn.is-selected {
   box-shadow: 0 0 0 2px var(--acct-ring-offset), 0 0 0 4px var(--swatch-bar);
+}
+
+.cal-filter-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.week-ev-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+}
+
+.ev-live-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--space-xs);
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.ev-live-badge.is-now {
+  background-color: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+
+.ev-live-badge.is-soon {
+  background-color: var(--color-swap-bg);
+  color: var(--color-swap-ink);
+  border: 1px solid var(--color-swap-border);
+}
+
+.week-ev-card.is-now,
+.day-event-card.is-now {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-accent), var(--shadow-card);
+}
+
+.week-ev-card.is-soon,
+.day-event-card.is-soon {
+  border-color: var(--color-swap-border);
+  box-shadow: 0 0 0 2px var(--color-swap-border);
 }

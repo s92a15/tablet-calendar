@@ -41,12 +41,6 @@ export function renderTodayView(container, state, actions) {
           <div class="clock-date">${escapeHtml(dateDisplay)}</div>
         </section>
 
-        <section class="card live-card ${live.state === 'in_class' ? 'is-live' : ''}" aria-label="即時課表狀態">
-          ${renderLiveLessonCard(live, state.config.selectedTeacher, state.timetable)}
-        </section>
-      </div>
-
-      <div class="today-right">
         <section class="card panel-card today-events-card" aria-label="今日行程">
           <header class="panel-head">
             <h2 class="panel-title">今日行程${state.personal.isDemo ? '（預覽）' : ''}</h2>
@@ -58,6 +52,12 @@ export function renderTodayView(container, state, actions) {
           <div class="panel-body">
             ${todayEvents.length ? todayEvents.map((ev) => renderTodayEventItem(ev, showAccountTag)).join('') : '<div class="empty-state">今日暫無排定行程</div>'}
           </div>
+        </section>
+      </div>
+
+      <div class="today-right">
+        <section class="card live-card ${live.state === 'in_class' ? 'is-live' : ''}" aria-label="即時課表狀態">
+          ${renderLiveLessonCard(live, state.config.selectedTeacher, state.timetable)}
         </section>
 
         <section class="card panel-card today-tasks-card" aria-label="待辦事項">
@@ -144,7 +144,7 @@ function renderLiveLessonCard(live, teacherName, timetable) {
     const pct = Math.round((live.progressRatio || 0) * 100);
     return `
       <div class="live-status-row">
-        <span class="status-pill is-active">${escapeHtml(live.currentPeriod)} · ${escapeHtml(live.label)}</span>
+        <span class="status-pill is-active">${escapeHtml(live.currentPeriod)} ${escapeHtml(live.label)}</span>
         <span class="live-time tabular">${escapeHtml(live.timeStr)}</span>
       </div>
       ${lesson ? `

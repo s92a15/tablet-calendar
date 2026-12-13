@@ -46,7 +46,6 @@ import {
   createWakeLockManager,
   enableDialogLightDismiss,
   escapeHtml,
-  isWithinNightWindow,
   showToast
 } from './ui-helpers.js';
 import { renderTodayView } from './views/today.js';
@@ -94,7 +93,6 @@ const fsBtn = document.getElementById('fullscreenBtn');
 const exitKioskBtn = document.getElementById('exitKioskBtn');
 const settingsBtn = document.getElementById('settingsBtn');
 const refreshBtn = document.getElementById('refreshBtn');
-const nightVeil = document.getElementById('nightVeil');
 
 const settingsDialog = document.getElementById('settingsDialog');
 const detailDialog = document.getElementById('detailDialog');
@@ -484,16 +482,7 @@ function renderAll() {
   renderCalendarView(document.getElementById('pageCalendar'), state, actions);
   renderTimetableView(document.getElementById('pageTimetable'), state, actions);
   renderTasksView(document.getElementById('pageTasks'), state, actions);
-  updateNightVeil();
   fitAllPages();
-}
-
-function updateNightVeil() {
-  if (!nightVeil) return;
-  const active =
-    state.config.nightDimEnabled &&
-    isWithinNightWindow(state.now, state.config.nightDimStart, state.config.nightDimEnd);
-  nightVeil.classList.toggle('is-active', Boolean(active));
 }
 
 function setSyncText(text) {
@@ -783,6 +772,44 @@ function refreshSettingsGoogleStatus() {
   });
 }
 
+function refreshSettingsCalendarFilters() {
+  const listEl = document.getElementById('cfgCalendarFilterList');
+  if (!listEl) return;
+  const calendars = (state.personal && state.personal.calendars) || [];
+  if (!calendars.length) {
+    listEl.innerHTML = '<div class="auth-status-text">尚未載入任何行事曆</div>';
+    return;
+  }
+  const hiddenSet = new Set(state.config.hiddenCalendarIds || []);
+  const distinctAccounts = new Set(calendars.map((c) => c.accountEmail).filter(Boolean));
+  const showAccountTag = distinctAccounts.size >= 2;
+
+  listEl.innerHTML = calendars.map((cal) => {
+    const active = !hiddenSet.has(cal.id);
+    const toneKey = /^[1-6]$/.test(String(cal.accountColorKey || '')) ? String(cal.accountColorKey) : '';
+    const dotStyle = toneKey
+      ? `background-color: var(--acct-${toneKey}-bar)`
+      : `background-color: ${escapeHtml(cal.color || 'var(--color-accent)')}`;
+    const acctTag = showAccountTag && cal.accountLabel
+      ? `<span class="cal-acct-tag acct-tone-${toneKey || '1'}">${escapeHtml(cal.accountLabel)}</span>`
+      : '';
+    return `
+      <button type="button" class="cal-chip ${active ? 'is-on' : ''}" data-settings-cal-toggle="${escapeHtml(cal.id)}">
+        <span class="cal-chip-dot" style="${dotStyle}"></span>
+        ${acctTag}
+        <span>${escapeHtml(cal.name)}</span>
+      </button>
+    `;
+  }).join('');
+
+  listEl.querySelectorAll('[data-settings-cal-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      actions.toggleCalendarVisibility(btn.dataset.settingsCalToggle);
+      refreshSettingsCalendarFilters();
+    });
+  });
+}
+
 function populateSettingsForm() {
   document.getElementById('cfgSchoolUrl').value = state.config.schoolUrl || '';
   document.getElementById('cfgSchoolToken').value = state.config.schoolToken || '';
@@ -790,9 +817,9 @@ function populateSettingsForm() {
   document.getElementById('cfgPersonalUrl').value = state.config.personalUrl || '';
   document.getElementById('cfgPersonalToken').value = state.config.personalToken || '';
   document.getElementById('cfgAutoFocus').checked = Boolean(state.config.autoFocusEnabled);
-  document.getElementById('cfgNightDim').checked = Boolean(state.config.nightDimEnabled);
   applyAuthModeUi(state.config.personalAuthMode || 'google');
   refreshSettingsGoogleStatus();
+  refreshSettingsCalendarFilters();
 
   const teacherSel = document.getElementById('cfgTeacherSelect');
   const teachers = (state.timetable && state.timetable.teachers) || [];
@@ -983,7 +1010,6 @@ document.getElementById('settingsForm')?.addEventListener('submit', async (e) =>
   state.config.personalToken = document.getElementById('cfgPersonalToken').value.trim();
   state.config.selectedTeacher = document.getElementById('cfgTeacherSelect').value.trim();
   state.config.autoFocusEnabled = document.getElementById('cfgAutoFocus').checked;
-  state.config.nightDimEnabled = document.getElementById('cfgNightDim').checked;
   saveConfig(state.config);
   updateAutoFocusBtnUi();
   updateGoogleAuthUi(false);

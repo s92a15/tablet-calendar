@@ -35,7 +35,6 @@
   --color-danger: oklch(52% 0.18 22);
   --color-danger-bg: oklch(95% 0.035 22);
   --color-backdrop: oklch(18% 0.01 40 / 0.45);
-  --color-night-veil: oklch(8% 0.01 40 / 0.42);
 
   /* 6 Restrained Semantic Category Palettes (Contrast >= 4.5:1) */
   --cat-1-bg: oklch(95% 0.025 245);

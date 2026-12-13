@@ -15,13 +15,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/tokens.css?v=15" />
-  <link rel="stylesheet" href="./css/app.css?v=15" />
+  <link rel="stylesheet" href="./css/tokens.css?v=16" />
+  <link rel="stylesheet" href="./css/app.css?v=16" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
-  <div id="nightVeil" class="night-veil" aria-hidden="true"></div>
-
   <div class="app-shell">
     <header class="topbar">
     <nav class="topbar-tabs" aria-label="主要頁面切換">
@@ -107,13 +105,14 @@
           <div id="cfgGoogleAccountList" class="acct-list" aria-live="polite"></div>
         </div>
 
+        <div class="mode-panel" id="cfgCalendarFilterPanel">
+          <span class="form-label">顯示的行事曆</span>
+          <div id="cfgCalendarFilterList" class="cal-filter-settings"></div>
+        </div>
+
         <label class="checkbox-inline">
           <input id="cfgAutoFocus" type="checkbox" />
           <span>智慧自動切頁（課前／活動前 10 分鐘自動跳轉）</span>
-        </label>
-        <label class="checkbox-inline">
-          <input id="cfgNightDim" type="checkbox" />
-          <span>夜間自動柔和降亮（22:00 至 06:30）</span>
         </label>
 
         <details class="setup-help">
@@ -178,6 +177,6 @@
 
   <div id="toastBox" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=15"></script>
+  <script type="module" src="./js/app.js?v=16"></script>
 </body>
 </html>
