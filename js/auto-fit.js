@@ -93,14 +93,32 @@ function fitCalendarPage() {
 function fitTimetablePage() {
   const ttGrid = document.querySelector('#pageTimetable .tt-grid');
   if (!ttGrid || ttGrid.clientHeight <= 0) return;
-  const cells = Array.from(ttGrid.querySelectorAll('.tt-period-cell, .tt-cell'));
-  if (!cells.length) return;
-  binarySearchScale(
-    () => cells.every((c) => c.scrollHeight <= c.clientHeight + 1 && c.scrollWidth <= c.clientWidth + 1),
-    (v) => ttGrid.style.setProperty('--tt-scale', v.toFixed(3)),
-    0.75,
-    1.9
-  );
+
+  const periodCells = Array.from(ttGrid.querySelectorAll('.tt-period-cell'));
+  if (periodCells.length) {
+    binarySearchScale(
+      () => periodCells.every((cell) => {
+        if (cell.scrollHeight > cell.clientHeight + 1) return false;
+        const timeEl = cell.querySelector('.tt-period-time');
+        const nameEl = cell.querySelector('.tt-period-name');
+        const maxW = Math.max(0, cell.clientWidth - 6);
+        return (!timeEl || timeEl.scrollWidth <= maxW) && (!nameEl || nameEl.scrollWidth <= maxW);
+      }),
+      (v) => ttGrid.style.setProperty('--tt-period-scale', v.toFixed(3)),
+      0.75,
+      1.25
+    );
+  }
+
+  const lessonCells = Array.from(ttGrid.querySelectorAll('.tt-cell'));
+  if (lessonCells.length) {
+    binarySearchScale(
+      () => lessonCells.every((c) => c.scrollHeight <= c.clientHeight + 1 && c.scrollWidth <= c.clientWidth + 1),
+      (v) => ttGrid.style.setProperty('--tt-scale', v.toFixed(3)),
+      0.8,
+      2.0
+    );
+  }
 }
 
 function fitTasksPage() {
@@ -111,6 +129,19 @@ function fitTasksPage() {
     (v) => list.style.setProperty('--tasks-scale', v.toFixed(3)),
     0.85,
     2.1
+  );
+}
+
+export function fitDetailDialog() {
+  const dialog = document.getElementById('detailDialog');
+  if (!dialog || !dialog.open) return;
+  const body = dialog.querySelector('.dialog-body');
+  if (!body || body.clientHeight <= 0) return;
+  binarySearchScale(
+    () => body.scrollHeight <= body.clientHeight + 1,
+    (v) => dialog.style.setProperty('--detail-scale', v.toFixed(3)),
+    0.9,
+    1.85
   );
 }
 

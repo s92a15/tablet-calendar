@@ -1100,7 +1100,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: clamp(54px, 8.5vw, 108px) repeat(5, minmax(0, 1fr));
+  grid-template-columns: clamp(76px, 11.5vw, 144px) repeat(5, minmax(0, 1fr));
   grid-template-rows: auto repeat(7, minmax(0, 1fr));
   width: 100%;
   height: 100%;
@@ -1143,12 +1143,12 @@
 
 .tt-dow {
   display: block;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
 }
 
 .tt-date {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--color-muted);
 }
 
@@ -1160,13 +1160,13 @@
 
 .tt-period-name {
   display: block;
-  font-size: calc(var(--tt-font-meta) * var(--tt-scale, 1));
+  font-size: calc(14px * var(--tt-period-scale, 1));
   font-weight: 600;
   line-height: 1.15;
 }
 
 .tt-period-time {
-  font-size: calc(var(--tt-font-meta) * var(--tt-scale, 1));
+  font-size: calc(12px * var(--tt-period-scale, 1));
   color: var(--color-muted);
   line-height: 1.1;
   white-space: nowrap;
@@ -1184,7 +1184,7 @@
 .tt-lesson {
   width: 100%;
   height: 100%;
-  padding: var(--space-xs) var(--space-sm);
+  padding: var(--space-xs) var(--space-12);
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-sm);
   text-align: left;
@@ -1494,6 +1494,26 @@
   gap: var(--space-sm);
   font-size: 14px;
   cursor: pointer;
+}
+
+.app-dialog--detail {
+  width: min(820px, 88%);
+  max-height: 84dvh;
+}
+
+.app-dialog--detail .dialog-head h2 {
+  font-size: calc(22px * var(--detail-scale, 1));
+}
+
+.app-dialog--detail .detail-meta {
+  gap: var(--space-md);
+  font-size: calc(16px * var(--detail-scale, 1));
+  line-height: 1.55;
+}
+
+.app-dialog--detail .detail-swap-box {
+  padding: var(--space-md);
+  font-size: calc(15px * var(--detail-scale, 1));
 }
 
 .detail-meta {

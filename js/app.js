@@ -20,7 +20,7 @@ import {
   signOutGoogle
 } from './google-auth.js';
 import { computeAutoFocusTarget } from './auto-focus.js';
-import { fitAllPages } from './auto-fit.js';
+import { fitAllPages, fitDetailDialog } from './auto-fit.js';
 import {
   buildSetupHashUrl,
   consumeSetupHash,
@@ -51,7 +51,7 @@ const state = {
   personal: getDemoPersonalData(),
   ui: {
     activePage: 0,
-    calendarMode: 'month',
+    calendarMode: 'week',
     calendarCursor: new Date(),
     calendarSelectedYmd: formatYmd(new Date()),
     timetableMonday: getMondayOfWeek(new Date()),
@@ -237,6 +237,7 @@ const actions = {
       }).join('');
     }
     detailDialog.showModal();
+  fitDetailDialog();
   },
   openEventDetail(ev) {
     const body = document.getElementById('detailDialogBody');
@@ -252,6 +253,7 @@ const actions = {
       </div>
     `;
     detailDialog.showModal();
+  fitDetailDialog();
   },
   openLessonDetail(info) {
     const body = document.getElementById('detailDialogBody');
@@ -282,6 +284,7 @@ const actions = {
       `;
     }
     detailDialog.showModal();
+  fitDetailDialog();
   },
   setCalendarMode(mode) {
     pauseAutoFocusTemporarily();

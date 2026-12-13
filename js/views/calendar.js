@@ -44,8 +44,8 @@ export function renderCalendarView(container, state, actions) {
             }).join('')}
           </div>
           <div class="segmented" role="group" aria-label="檢視切換">
-            <button type="button" class="seg-btn ${viewMode === 'month' ? 'is-active' : ''}" data-cal-mode="month">月</button>
             <button type="button" class="seg-btn ${viewMode === 'week' ? 'is-active' : ''}" data-cal-mode="week">週</button>
+            <button type="button" class="seg-btn ${viewMode === 'month' ? 'is-active' : ''}" data-cal-mode="month">月</button>
             <button type="button" class="seg-btn ${viewMode === 'day' ? 'is-active' : ''}" data-cal-mode="day">日</button>
           </div>
         </div>
