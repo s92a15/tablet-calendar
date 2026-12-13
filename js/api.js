@@ -95,6 +95,198 @@ export async function mutateTask(personalUrl, token, payload) {
 }
 
 /**
+ * Google Calendar REST API v3 單一事件轉換（純函式，可供單元測試）
+ */
+export function mapGoogleCalendarEvent(ev, calMeta) {
+  const isAllDay = Boolean(ev && ev.start && ev.start.date && !ev.start.dateTime);
+  const startRaw = isAllDay ? `${ev.start.date}T00:00:00` : ((ev && ev.start && ev.start.dateTime) || '');
+  const endRaw = isAllDay ? `${ev.end.date}T00:00:00` : ((ev && ev.end && ev.end.dateTime) || '');
+  return {
+    id: `${calMeta.id}_${ev.id}_${startRaw}`,
+    calendarId: calMeta.id,
+    calendarName: calMeta.name,
+    calendarColor: calMeta.color || '#d95f43',
+    title: ev.summary || '(無標題)',
+    description: ev.description || '',
+    location: ev.location || '',
+    start: startRaw,
+    end: endRaw,
+    isAllDay
+  };
+}
+
+/**
+ * Google Tasks REST API v1 單一待辦轉換（純函式，可供單元測試）
+ */
+export function mapGoogleTaskItem(t) {
+  return {
+    id: t.id,
+    title: t.title || '',
+    notes: t.notes || '',
+    status: t.status || 'needsAction',
+    completed: t.status === 'completed',
+    due: t.due ? String(t.due).slice(0, 10) : '',
+    updated: t.updated || '',
+    position: t.position || ''
+  };
+}
+
+async function fetchGoogleJson(url, accessToken, options = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      ...options,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        ...(options.headers || {})
+      },
+      signal: controller.signal
+    });
+    if (res.status === 401) {
+      const err = new Error('Google 登入已過期');
+      err.code = 'AUTH_EXPIRED';
+      throw err;
+    }
+    if (!res.ok) {
+      throw new Error(`Google API HTTP ${res.status}`);
+    }
+    if (res.status === 204) return null;
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchGoogleCalendarRange(accessToken, startIso, endIso) {
+  const listData = await fetchGoogleJson(
+    'https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader',
+    accessToken
+  );
+  const rawCals = (listData && listData.items) || [];
+  const calendars = rawCals.map((c) => ({
+    id: c.id,
+    name: c.summaryOverride || c.summary || '日曆',
+    color: c.backgroundColor || '#d95f43',
+    isPrimary: Boolean(c.primary),
+    hidden: Boolean(c.hidden)
+  }));
+
+  const visibleCals = calendars.filter((c) => !c.hidden);
+  const settled = await Promise.allSettled(
+    visibleCals.map(async (cal) => {
+      const u = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal.id)}/events`);
+      u.searchParams.set('singleEvents', 'true');
+      u.searchParams.set('orderBy', 'startTime');
+      u.searchParams.set('maxResults', '250');
+      u.searchParams.set('timeMin', startIso);
+      u.searchParams.set('timeMax', endIso);
+      const evData = await fetchGoogleJson(u.toString(), accessToken);
+      const items = (evData && evData.items) || [];
+      return items.map((ev) => mapGoogleCalendarEvent(ev, cal));
+    })
+  );
+
+  const events = [];
+  for (const r of settled) {
+    if (r.status === 'fulfilled') {
+      events.push(...r.value);
+    } else if (r.reason && r.reason.code === 'AUTH_EXPIRED') {
+      throw r.reason;
+    }
+  }
+
+  events.sort((a, b) => (a.start < b.start ? -1 : (a.start > b.start ? 1 : 0)));
+  return { ok: true, calendars, events };
+}
+
+export async function fetchGooglePersonalBootstrap(accessToken, startIso, endIso) {
+  const [calRes, listsRes] = await Promise.all([
+    fetchGoogleCalendarRange(accessToken, startIso, endIso),
+    fetchGoogleJson('https://tasks.googleapis.com/tasks/v1/users/@me/lists?maxResults=50', accessToken)
+  ]);
+
+  const rawLists = (listsRes && listsRes.items) || [];
+  const taskLists = rawLists.map((l) => ({ id: l.id, title: l.title }));
+  const tasksByList = {};
+
+  await Promise.all(
+    taskLists.map(async (l) => {
+      const u = new URL(`https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(l.id)}/tasks`);
+      u.searchParams.set('showCompleted', 'true');
+      u.searchParams.set('showHidden', 'false');
+      u.searchParams.set('maxResults', '100');
+      const tData = await fetchGoogleJson(u.toString(), accessToken);
+      const items = (tData && tData.items) || [];
+      tasksByList[l.id] = items
+        .filter((it) => it.title || it.status === 'completed')
+        .map(mapGoogleTaskItem);
+    })
+  );
+
+  return {
+    ok: true,
+    calendars: calRes.calendars,
+    events: calRes.events,
+    taskLists,
+    tasksByList,
+    serverTime: Date.now()
+  };
+}
+
+export async function mutateGoogleTaskRest(accessToken, payload) {
+  const listId = encodeURIComponent(payload.taskListId || '@default');
+  const base = `https://tasks.googleapis.com/tasks/v1/lists/${listId}/tasks`;
+  const normalizeDue = (d) => (d ? (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T00:00:00.000Z` : d) : null);
+
+  if (payload.action === 'toggleTask') {
+    const task = await fetchGoogleJson(`${base}/${encodeURIComponent(payload.taskId)}`, accessToken, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        status: payload.completed ? 'completed' : 'needsAction',
+        completed: payload.completed ? new Date().toISOString() : null
+      })
+    });
+    return { ok: true, task: mapGoogleTaskItem(task) };
+  }
+
+  if (payload.action === 'createTask') {
+    const body = { title: payload.title };
+    if (payload.notes) body.notes = payload.notes;
+    if (payload.due) body.due = normalizeDue(payload.due);
+    const task = await fetchGoogleJson(base, accessToken, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    return { ok: true, task: mapGoogleTaskItem(task) };
+  }
+
+  if (payload.action === 'updateTask') {
+    const body = {};
+    if (typeof payload.title === 'string') body.title = payload.title;
+    if (typeof payload.notes === 'string') body.notes = payload.notes;
+    if (payload.due !== undefined) body.due = normalizeDue(payload.due);
+    const task = await fetchGoogleJson(`${base}/${encodeURIComponent(payload.taskId)}`, accessToken, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    return { ok: true, task: mapGoogleTaskItem(task) };
+  }
+
+  if (payload.action === 'deleteTask') {
+    await fetchGoogleJson(`${base}/${encodeURIComponent(payload.taskId)}`, accessToken, {
+      method: 'DELETE'
+    });
+    return { ok: true, deletedId: payload.taskId };
+  }
+
+  throw new Error('未知的待辦操作');
+}
+
+/**
  * 尚未設定個人帳號 GAS API 時的範例資料（清楚標示為預覽模式）
  */
 export function getDemoPersonalData(now = new Date()) {

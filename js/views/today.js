@@ -14,16 +14,16 @@ export function renderTodayView(container, state, actions) {
 
   const live = getLivePeriodStatus(now, state.config.selectedTeacher, state.timetable);
 
-  // 今日行程
+  // 今日行程（非全天事件使用本地時區日期，避免清晨 00:00-07:59 偏移）
   const hiddenSet = new Set(state.config.hiddenCalendarIds || []);
   const todayEvents = (state.personal.events || []).filter((ev) => {
     if (hiddenSet.has(ev.calendarId)) return false;
-    const startYmd = ev.start.slice(0, 10);
-    const endYmd = ev.end.slice(0, 10);
     if (ev.isAllDay) {
+      const startYmd = ev.start.slice(0, 10);
+      const endYmd = ev.end.slice(0, 10);
       return todayStr >= startYmd && todayStr < endYmd;
     }
-    return startYmd === todayStr;
+    return formatYmd(new Date(ev.start)) === todayStr;
   });
 
   // 今日或未完成待辦

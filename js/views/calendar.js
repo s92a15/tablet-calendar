@@ -181,10 +181,12 @@ function renderWeekLayout(cursor, todayYmd, events) {
 
 function getEventsForDay(events, ymd) {
   return events.filter((ev) => {
-    const s = ev.start.slice(0, 10);
-    const e = ev.end.slice(0, 10);
-    if (ev.isAllDay) return ymd >= s && ymd < e;
-    return s === ymd;
+    if (ev.isAllDay) {
+      const s = ev.start.slice(0, 10);
+      const e = ev.end.slice(0, 10);
+      return ymd >= s && ymd < e;
+    }
+    return formatYmd(new Date(ev.start)) === ymd;
   });
 }
 

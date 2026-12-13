@@ -3,13 +3,22 @@
  */
 import {
   fetchCalendarRange,
+  fetchGoogleCalendarRange,
+  fetchGooglePersonalBootstrap,
   fetchPersonalBootstrap,
   fetchTimetable,
   getDemoPersonalData,
+  mutateGoogleTaskRest,
   mutateTask,
   pingPersonalApi,
   pingSchoolApi
 } from './api.js';
+import {
+  getGoogleEmailHint,
+  getGoogleSession,
+  signInWithGoogle,
+  signOutGoogle
+} from './google-auth.js';
 import {
   buildSetupHashUrl,
   consumeSetupHash,
@@ -66,6 +75,7 @@ const scroller = document.getElementById('pageScroller');
 const pages = Array.from(document.querySelectorAll('.snap-page'));
 const navTabs = Array.from(document.querySelectorAll('[data-nav-page]'));
 const syncDot = document.getElementById('syncStatusText');
+const googleAuthBtn = document.getElementById('googleAuthBtn');
 const wakeBtn = document.getElementById('wakeLockBtn');
 const fsBtn = document.getElementById('fullscreenBtn');
 const settingsBtn = document.getElementById('settingsBtn');
@@ -206,9 +216,62 @@ const actions = {
     target.status = completed ? 'completed' : 'needsAction';
     renderAll();
 
-    if (state.personal.isDemo || !state.config.personalUrl) return;
+async function executePersonalMutation(payload) {
+  if (state.config.personalAuthMode === 'google') {
+    const session = await ensureGoogleAccessToken(true);
+    if (!session) throw new Error('Google 登入已過期，請重新登入');
+    return mutateGoogleTaskRest(session.accessToken, payload);
+  }
+  return mutateTask(state.config.personalUrl, state.config.personalToken, payload);
+}
+
+function isPersonalConnected() {
+  if (state.personal.isDemo) return false;
+  if (state.config.personalAuthMode === 'google') {
+    return Boolean(state.config.googleClientId);
+  }
+  return Boolean(state.config.personalUrl && state.config.personalToken);
+}
+
+async function ensureGoogleAccessToken(allowSilent = true) {
+  let session = getGoogleSession();
+  if (session) return session;
+  if (!allowSilent || !state.config.googleClientId) return null;
+  try {
+    session = await signInWithGoogle(state.config.googleClientId, {
+      silent: true,
+      loginHint: getGoogleEmailHint()
+    });
+    updateGoogleAuthUi();
+    return session;
+  } catch {
+    updateGoogleAuthUi(true);
+    return null;
+  }
+}
+
+function updateGoogleAuthUi(expired = false) {
+  if (!googleAuthBtn) return;
+  if (state.config.personalAuthMode !== 'google') {
+    googleAuthBtn.hidden = true;
+    return;
+  }
+  googleAuthBtn.hidden = false;
+  const session = getGoogleSession();
+  if (session) {
+    googleAuthBtn.textContent = session.email ? `Google (${session.email.split('@')[0]})` : 'Google 已連線';
+    googleAuthBtn.classList.remove('is-expired');
+  } else if (expired || getGoogleEmailHint()) {
+    googleAuthBtn.textContent = '重新登入 Google';
+    googleAuthBtn.classList.add('is-expired');
+  } else {
+    googleAuthBtn.textContent = '登入 Google';
+    googleAuthBtn.classList.remove('is-expired');
+  }
+}
+    if (!isPersonalConnected()) return;
     try {
-      await mutateTask(state.config.personalUrl, state.config.personalToken, {
+      await executePersonalMutation({
         action: 'toggleTask',
         taskListId: listId,
         taskId,
@@ -236,13 +299,13 @@ const actions = {
     state.personal.tasksByList[listId].unshift(newTask);
     renderAll();
 
-    if (state.personal.isDemo || !state.config.personalUrl) {
+    if (!isPersonalConnected()) {
       showToast('已新增待辦（預覽模式）');
       return;
     }
 
     try {
-      const res = await mutateTask(state.config.personalUrl, state.config.personalToken, {
+      const res = await executePersonalMutation({
         action: 'createTask',
         taskListId: listId,
         title,
@@ -275,13 +338,13 @@ const actions = {
     const removed = list.splice(idx, 1)[0];
     renderAll();
 
-    if (state.personal.isDemo || !state.config.personalUrl) {
+    if (!isPersonalConnected()) {
       showToast('已刪除待辦（預覽模式）');
       return;
     }
 
     try {
-      await mutateTask(state.config.personalUrl, state.config.personalToken, {
+      await executePersonalMutation({
         action: 'deleteTask',
         taskListId: listId,
         taskId
@@ -343,14 +406,49 @@ async function syncSchoolTimetable(force = false) {
 }
 
 async function syncPersonalAll() {
+  const cur = state.ui.calendarCursor || new Date();
+  const start = new Date(cur.getFullYear(), cur.getMonth(), 1);
+  start.setDate(start.getDate() - 7);
+  const end = new Date(cur.getFullYear(), cur.getMonth() + 2, 0);
+  end.setDate(end.getDate() + 7);
+
+  if (state.config.personalAuthMode === 'google') {
+    if (!state.config.googleClientId) {
+      updateGoogleAuthUi(false);
+      return;
+    }
+    const session = await ensureGoogleAccessToken(true);
+    if (!session) {
+      updateGoogleAuthUi(true);
+      return;
+    }
+    try {
+      const data = await fetchGooglePersonalBootstrap(
+        session.accessToken,
+        start.toISOString(),
+        end.toISOString()
+      );
+      if (data && data.ok) {
+        state.personal = { ...data, isDemo: false };
+        saveSwrCache('personal', state.personal);
+        state.ui.lastSyncAt = new Date();
+        setSyncText(`已同步 ${formatHm(new Date().toISOString())}`);
+        updateGoogleAuthUi(false);
+        renderAll();
+      }
+    } catch (err) {
+      if (err && err.code === 'AUTH_EXPIRED') {
+        updateGoogleAuthUi(true);
+        setSyncText('請重新登入 Google');
+      } else {
+        setSyncText('Google 同步異常');
+      }
+    }
+    return;
+  }
+
   if (!state.config.personalUrl || !state.config.personalToken) return;
   try {
-    const cur = state.ui.calendarCursor || new Date();
-    const start = new Date(cur.getFullYear(), cur.getMonth(), 1);
-    start.setDate(start.getDate() - 7);
-    const end = new Date(cur.getFullYear(), cur.getMonth() + 2, 0);
-    end.setDate(end.getDate() + 7);
-
     const data = await fetchPersonalBootstrap(
       state.config.personalUrl,
       state.config.personalToken,
@@ -370,12 +468,28 @@ async function syncPersonalAll() {
 }
 
 async function syncCalendarRangeForCursor() {
-  if (!state.config.personalUrl || !state.config.personalToken) return;
   const cur = state.ui.calendarCursor;
   const start = new Date(cur.getFullYear(), cur.getMonth(), 1);
   start.setDate(start.getDate() - 7);
   const end = new Date(cur.getFullYear(), cur.getMonth() + 2, 0);
   end.setDate(end.getDate() + 7);
+
+  if (state.config.personalAuthMode === 'google') {
+    const session = await ensureGoogleAccessToken(true);
+    if (!session) return;
+    try {
+      const res = await fetchGoogleCalendarRange(session.accessToken, start.toISOString(), end.toISOString());
+      if (res && res.ok) {
+        state.personal.calendars = res.calendars;
+        state.personal.events = res.events;
+        saveSwrCache('personal', state.personal);
+        renderAll();
+      }
+    } catch {}
+    return;
+  }
+
+  if (!state.config.personalUrl || !state.config.personalToken) return;
   try {
     const res = await fetchCalendarRange(
       state.config.personalUrl,
@@ -392,12 +506,37 @@ async function syncCalendarRangeForCursor() {
   } catch {}
 }
 
+function applyAuthModeUi(mode) {
+  const isGoogle = mode !== 'gas';
+  document.getElementById('modeGoogleBtn')?.classList.toggle('is-active', isGoogle);
+  document.getElementById('modeGasBtn')?.classList.toggle('is-active', !isGoogle);
+  const gPanel = document.getElementById('googleModePanel');
+  const gasPanel = document.getElementById('gasModePanel');
+  if (gPanel) gPanel.hidden = !isGoogle;
+  if (gasPanel) gasPanel.hidden = isGoogle;
+}
+
+function refreshSettingsGoogleStatus() {
+  const statusEl = document.getElementById('cfgGoogleStatus');
+  const outBtn = document.getElementById('cfgGoogleSignOutBtn');
+  const session = getGoogleSession();
+  if (statusEl) {
+    statusEl.textContent = session
+      ? `已登入：${session.email || 'Google 帳號'}`
+      : '尚未登入';
+  }
+  if (outBtn) outBtn.hidden = !session;
+}
+
 function populateSettingsForm() {
   document.getElementById('cfgSchoolUrl').value = state.config.schoolUrl || '';
   document.getElementById('cfgSchoolToken').value = state.config.schoolToken || '';
+  document.getElementById('cfgGoogleClientId').value = state.config.googleClientId || '';
   document.getElementById('cfgPersonalUrl').value = state.config.personalUrl || '';
   document.getElementById('cfgPersonalToken').value = state.config.personalToken || '';
   document.getElementById('cfgNightDim').checked = Boolean(state.config.nightDimEnabled);
+  applyAuthModeUi(state.config.personalAuthMode || 'google');
+  refreshSettingsGoogleStatus();
 
   const teacherSel = document.getElementById('cfgTeacherSelect');
   const teachers = (state.timetable && state.timetable.teachers) || [];
@@ -440,15 +579,54 @@ refreshBtn?.addEventListener('click', async () => {
   showToast('已完成即時同步');
 });
 
+document.querySelectorAll('[data-auth-mode]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.config.personalAuthMode = btn.dataset.authMode;
+    applyAuthModeUi(state.config.personalAuthMode);
+  });
+});
+
+async function handleInteractiveGoogleSignIn() {
+  const clientId = (document.getElementById('cfgGoogleClientId')?.value || state.config.googleClientId || '').trim();
+  if (!clientId) {
+    actions.openSettings();
+    showToast('請先填入 Google 用戶端編號', 'error');
+    return;
+  }
+  state.config.googleClientId = clientId;
+  state.config.personalAuthMode = 'google';
+  saveConfig(state.config);
+  try {
+    await signInWithGoogle(clientId, { silent: false });
+    refreshSettingsGoogleStatus();
+    updateGoogleAuthUi(false);
+    await syncPersonalAll();
+    showToast('Google 帳號已登入並同步');
+  } catch (err) {
+    showToast(`Google 登入失敗：${err.message}`, 'error');
+  }
+}
+
+googleAuthBtn?.addEventListener('click', handleInteractiveGoogleSignIn);
+document.getElementById('cfgGoogleSignInBtn')?.addEventListener('click', handleInteractiveGoogleSignIn);
+document.getElementById('cfgGoogleSignOutBtn')?.addEventListener('click', () => {
+  signOutGoogle();
+  refreshSettingsGoogleStatus();
+  updateGoogleAuthUi(false);
+  showToast('已登出 Google 帳號');
+});
+
 document.getElementById('settingsForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   state.config.schoolUrl = document.getElementById('cfgSchoolUrl').value.trim();
   state.config.schoolToken = document.getElementById('cfgSchoolToken').value.trim();
+  state.config.googleClientId = document.getElementById('cfgGoogleClientId').value.trim();
   state.config.personalUrl = document.getElementById('cfgPersonalUrl').value.trim();
   state.config.personalToken = document.getElementById('cfgPersonalToken').value.trim();
   state.config.selectedTeacher = document.getElementById('cfgTeacherSelect').value.trim();
   state.config.nightDimEnabled = document.getElementById('cfgNightDim').checked;
   saveConfig(state.config);
+  updateGoogleAuthUi(false);
   settingsDialog.close();
   setSyncText('連線測試中…');
   await Promise.all([syncSchoolTimetable(true), syncPersonalAll()]);
@@ -505,9 +683,9 @@ document.getElementById('taskEditForm')?.addEventListener('submit', async (e) =>
   taskEditDialog.close();
   renderAll();
 
-  if (state.personal.isDemo || !state.config.personalUrl) return;
+  if (!isPersonalConnected()) return;
   try {
-    await mutateTask(state.config.personalUrl, state.config.personalToken, {
+    await executePersonalMutation({
       action: 'updateTask',
       taskListId: editing.listId,
       taskId: editing.task.id,
@@ -523,6 +701,7 @@ document.getElementById('taskEditForm')?.addEventListener('submit', async (e) =>
 });
 
 // 啟動渲染與計時器
+updateGoogleAuthUi(false);
 renderAll();
 syncSchoolTimetable(false);
 syncPersonalAll();

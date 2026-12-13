@@ -11,6 +11,8 @@ const KEYS = {
 export const DEFAULT_CONFIG = {
   schoolUrl: '',
   schoolToken: '',
+  personalAuthMode: 'google',
+  googleClientId: '',
   personalUrl: '',
   personalToken: '',
   selectedTeacher: '',
@@ -71,6 +73,8 @@ export function consumeSetupHash(currentConfig) {
       ...currentConfig,
       ...(parsed.schoolUrl ? { schoolUrl: String(parsed.schoolUrl).trim() } : {}),
       ...(parsed.schoolToken ? { schoolToken: String(parsed.schoolToken).trim() } : {}),
+      ...(parsed.personalAuthMode ? { personalAuthMode: String(parsed.personalAuthMode).trim() } : {}),
+      ...(parsed.googleClientId ? { googleClientId: String(parsed.googleClientId).trim() } : {}),
       ...(parsed.personalUrl ? { personalUrl: String(parsed.personalUrl).trim() } : {}),
       ...(parsed.personalToken ? { personalToken: String(parsed.personalToken).trim() } : {}),
       ...(parsed.selectedTeacher ? { selectedTeacher: String(parsed.selectedTeacher).trim() } : {})
@@ -87,6 +91,8 @@ export function buildSetupHashUrl(cfg) {
   const payload = {
     schoolUrl: cfg.schoolUrl || '',
     schoolToken: cfg.schoolToken || '',
+    personalAuthMode: cfg.personalAuthMode || 'google',
+    googleClientId: cfg.googleClientId || '',
     personalUrl: cfg.personalUrl || '',
     personalToken: cfg.personalToken || '',
     selectedTeacher: cfg.selectedTeacher || ''

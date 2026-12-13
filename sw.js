@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tablet-cal-shell-v1';
+const CACHE_NAME = 'tablet-cal-shell-v2';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const SHELL_ASSETS = [
   './css/app.css',
   './js/app.js',
   './js/api.js',
+  './js/google-auth.js',
   './js/store.js',
   './js/timetable-engine.js',
   './js/ui-helpers.js',

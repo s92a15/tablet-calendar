@@ -1160,10 +1160,63 @@
   gap: var(--space-sm);
 }
 
-.form-group label {
+.form-group label,
+.form-label {
   font-size: 13px;
   font-weight: 600;
   color: var(--color-ink-2);
+}
+
+.auth-btn.is-expired {
+  background-color: var(--color-accent-soft);
+  border-color: var(--color-accent-border);
+  color: var(--color-accent-2);
+}
+
+.mode-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-12);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-paper);
+}
+
+.mode-panel[hidden] {
+  display: none;
+}
+
+.google-auth-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.auth-status-text {
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.setup-help {
+  font-size: 12px;
+  color: var(--color-ink-2);
+}
+
+.setup-help summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--color-accent-2);
+}
+
+.setup-help ol {
+  margin: var(--space-sm) 0 0;
+  padding-left: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
 }
 
 .checkbox-inline {
