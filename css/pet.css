@@ -20,12 +20,17 @@
   position: absolute;
   left: 0;
   top: 0;
-  width: 78px;
-  height: 78px;
+  width: 118px;
+  height: 118px;
   z-index: 3;
   pointer-events: none;
   transform-origin: center bottom;
   will-change: transform;
+}
+
+.pet-actor.is-scene {
+  width: 162px;
+  height: 162px;
 }
 
 .pet-actor.is-fourth-wall {

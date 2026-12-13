@@ -59,9 +59,11 @@ const DEFAULT_DURATIONS = {
   fourth_wall_tap: 6.4,
 };
 
-const PET_WIDTH = 64;
-const PET_HEIGHT = 64;
+const PET_WIDTH = 118;
+const PET_HEIGHT = 118;
 const PET_HALF_W = PET_WIDTH / 2;
+const SCENE_WIDTH = 162;
+const SCENE_HEIGHT = 162;
 const GRAVITY = 1350;
 const WALK_SPEED = 118;
 const SPRINT_SPEED = 192;
@@ -1016,6 +1018,7 @@ export function createPetOverlay({
     body.offsetY = 0;
     body.bobbing = false;
     body.fourthWall = false;
+    body.isScene = false;
     scenario = null;
     navQueue = [];
     idleCooldown = reducedMotion ? 2.2 : 1.0 + Math.random() * 1.1;
@@ -1030,6 +1033,7 @@ export function createPetOverlay({
     body.offsetY = 0;
     body.bobbing = false;
     body.fourthWall = false;
+    body.isScene = false;
     body.vx = 0;
     body.vy = 0;
 
@@ -1060,897 +1064,331 @@ export function createPetOverlay({
       scenario.stage = 'hopping';
       return;
     }
-
-    if (id === 'wheel_sprint') {
-      const plat = pickWidePlatform(115);
-      const center = clamp(plat.centerX, plat.left + 58, plat.right - 58);
-      if (getCurrentPlatform()?.id !== plat.id) {
-        queueMultiHopNavigation(plat, center);
-      }
-      scenario.data.targetX = center;
-      scenario.stage = 'approach';
-      return;
-    }
-
-    if (id === 'yarn_chase') {
-      const plat = pickWidePlatform(130);
-      if (getCurrentPlatform()?.id !== plat.id) {
-        queueMultiHopNavigation(plat, plat.centerX);
-      }
-      scenario.stage = 'approach';
-      return;
-    }
-
-    if (id === 'yarn_ledge_drop') {
-      const elevated = pickElevatedPlatform(90);
-      if (!elevated) {
-        startScenario('yarn_chase');
-        return;
-      }
-      const dropRight = elevated.right < viewport.width - 70;
-      const edgeX = dropRight ? elevated.right - 34 : elevated.left + 34;
-      scenario.data.dropDir = dropRight ? 1 : -1;
-      scenario.data.ledgeId = elevated.id;
-      scenario.data.edgeX = edgeX;
-      if (getCurrentPlatform()?.id !== elevated.id) {
-        queueMultiHopNavigation(elevated, edgeX);
-      }
-      scenario.stage = 'approach';
-      return;
-    }
-
-    if (id === 'feather_hunt') {
-      const plat = pickWidePlatform(120);
-      if (getCurrentPlatform()?.id !== plat.id) {
-        queueMultiHopNavigation(plat, plat.centerX);
-      }
-      scenario.stage = 'approach';
-      return;
-    }
-
-    if (id === 'box_fits_sits') {
-      const plat = pickWidePlatform(110);
-      const boxX = clamp(plat.centerX, plat.left + 54, plat.right - 54);
-      scenario.data.boxX = boxX;
-      if (getCurrentPlatform()?.id !== plat.id) {
-        queueMultiHopNavigation(plat, boxX - 42);
-      }
-      scenario.stage = 'approach';
-      return;
-    }
-
-    if (id === 'plush_cuddle_kick') {
-      const plat = pickWidePlatform(110);
-      if (getCurrentPlatform()?.id !== plat.id) {
-        queueMultiHopNavigation(plat, plat.centerX);
-      }
-      scenario.stage = 'approach';
-      return;
-    }
-
-    if (id === 'catnip_bliss' || id === 'snack_time' || id === 'water_break') {
-      const plat = pickWidePlatform(100);
-      if (getCurrentPlatform()?.id !== plat.id) {
-        queueMultiHopNavigation(plat, plat.centerX);
-      }
-      scenario.stage = 'approach';
-      return;
-    }
-
-    if (id === 'power_nap' || id === 'groom_break') {
-      scenario.stage = 'sit';
-      setSprite('idle_sit');
-      return;
-    }
-
-    if (id === 'fourth_wall_tap') {
-      const targetX = clamp(body.x, viewport.width * 0.25, viewport.width * 0.75);
-      const targetY = clamp(viewport.height * 0.78, 220, viewport.height - 24);
-      scenario.data.startX = body.x;
-      scenario.data.startY = body.y;
-      scenario.data.targetX = targetX;
-      scenario.data.targetY = targetY;
-      scenario.data.tapsDone = 0;
-      scenario.data.tapTimes = [1.25, 2.35, 3.45];
-      scenario.stage = 'zoom_in';
-      body.fourthWall = true;
-      body.onGround = false;
-      setSprite('fourth_wall');
-      return;
-    }
-
-    if (id === 'happy_hop') {
-      const nextPlat = pickOtherPlatform(false, 60);
-      if (nextPlat && nextPlat.id !== getCurrentPlatform()?.id) {
-        startJumpToPlatform(nextPlat);
-      } else {
-        const curr = getCurrentPlatform() || getFloorPlatform();
-        const farX = body.x < curr.centerX ? curr.right - 36 : curr.left + 36;
-        startJumpToPlatform(curr, farX);
-      }
-      scenario.stage = 'hopping';
-      return;
-    }
-
-    // Fallback for any additional scenario definitions
-    scenario.stage = 'idle_fallback';
-    setSprite('idle_sit');
-  }
-
-  function chooseNextScenario() {
-    const extCtx = typeof getContext === 'function' ? (getContext() || {}) : {};
-    const elevatedCount = platforms.filter((p) => !p.isFloor).length;
-    const context = {
-      ...extCtx,
-      platformCount: platforms.length,
-      elevatedCount,
-      viewportWidth: viewport.width,
-      viewportHeight: viewport.height,
-      reducedMotion,
-      recentScenarios: [...recentScenarios],
-      currentPlatform: getCurrentPlatform(),
-    };
-
-    let chosen = null;
-    try {
-      const picked = pickNextScenario(context, recentScenarios);
-      if (typeof picked === 'string') chosen = picked;
-      else if (picked && typeof picked === 'object' && picked.id) chosen = picked.id;
-    } catch {
-      chosen = null;
-    }
-
-    if (!chosen) {
-      const pool = [
-        'ledge_tour',
-        'wheel_sprint',
-        'yarn_chase',
-        'yarn_ledge_drop',
-        'feather_hunt',
-        'box_fits_sits',
-        'plush_cuddle_kick',
-        'catnip_bliss',
-        'snack_time',
-        'water_break',
-        'power_nap',
-        'groom_break',
-        'fourth_wall_tap',
-      ].filter((id) => !recentScenarios.slice(-2).includes(id));
-      chosen = pool[Math.floor(Math.random() * pool.length)] || 'ledge_tour';
-    }
-
-    startScenario(chosen);
   }
 
   function updateScenario(dt) {
-    if (!scenario) {
-      idleCooldown -= dt;
-      setSprite('idle_sit');
-      if (idleCooldown <= 0) {
-        chooseNextScenario();
-      }
-      return;
-    }
-
-    scenario.elapsed += dt;
+    if (!scenario) return;
+    const id = scenario.id;
+    const data = scenario.data || (scenario.data = {});
     scenario.phaseTime += dt;
-    const { id, data } = scenario;
 
-    // 1. Happy hop (click response)
-    if (id === 'happy_hop') {
-      if (stepActiveJump(dt)) return;
-      if (scenario.phaseTime > 0.35) {
-        finishScenario();
-      }
-      return;
-    }
-
-    // 2. Multi-hop parabolic jumps across cards
-    if (id === 'ledge_tour' || id === 'card_hop' || id === 'roam') {
-      if (stepNavigation(dt)) {
-        scenario.phaseTime = 0;
-        return;
-      }
-      if (scenario.phaseTime < 0.75) {
-        setSprite('idle_sit');
-        return;
-      }
-      if (data.hopsRemaining > 0) {
-        data.hopsRemaining -= 1;
-        const nextPlat = pickOtherPlatform(false, 64);
-        queueMultiHopNavigation(nextPlat);
-        scenario.phaseTime = 0;
-        return;
-      }
-      finishScenario();
-      return;
-    }
-
-    // 3. Cat Wheel Sprint
-    if (id === 'wheel_sprint') {
-      if (scenario.stage === 'approach') {
+    // 4. Wheel Sprint (Integrated single-sprite wheel_0..3)
+    if (id === "wheel_sprint") {
+      if (scenario.stage === "approach") {
         if (stepNavigation(dt)) return;
-        const plat = getCurrentPlatform();
-        const atSpot = walkTowardX(data.targetX, dt, WALK_SPEED, plat);
-        if (atSpot) {
-          const wheel = createProp({
-            sprite: 'cat_wheel',
-            x: body.x,
-            y: body.y + 4,
-            width: 92,
-            height: 92,
-            layer: 'behind',
-            anchor: 'bottom',
-            spinClass: true,
-          });
-          if (body.facing < 0) wheel.img.classList.add('is-reverse');
-          data.wheel = wheel;
-          scenario.stage = 'sprint';
-          scenario.phaseTime = 0;
-        }
+        body.isScene = true;
+        body.facing = -1;
+        data.total = randRange(45, 95);
+        scenario.stage = "sprint";
+        scenario.phaseTime = 0;
         return;
       }
-      if (scenario.stage === 'sprint') {
-        const ramp = clamp(scenario.phaseTime / 1.1, 0.5, 1.85);
-        setSprite(getWalkSprite(dt, ramp));
-        body.offsetY = reducedMotion ? 0 : -Math.abs(Math.sin(scenario.phaseTime * 16)) * 3;
-        if (scenario.phaseTime >= 4.2) {
-          if (data.wheel) data.wheel.img.classList.remove('pet-wheel-spin');
-          body.offsetY = 0;
-          setSprite('idle_sit');
-          scenario.stage = 'cooldown';
-          scenario.phaseTime = 0;
-        }
-        return;
-      }
-      if (scenario.stage === 'cooldown') {
-        if (data.wheel && scenario.phaseTime > 0.4) {
-          data.wheel.el.classList.add('is-fading');
-        }
-        if (scenario.phaseTime >= 1.1) {
+      if (scenario.stage === "sprint") {
+        body.isScene = true;
+        const progress = scenario.phaseTime / data.total;
+        const fps = progress < 0.15 ? 4 : (progress < 0.75 ? 10 : 5);
+        const frame = Math.floor(scenario.phaseTime * (reducedMotion ? 2 : fps)) % 4;
+        setSprite(`wheel_${frame}`);
+        if (scenario.phaseTime >= data.total) {
+          body.isScene = false;
+          setSprite("idle_sit");
           finishScenario();
         }
         return;
       }
     }
 
-    // 4. Yarn Chase
-    if (id === 'yarn_chase') {
-      if (scenario.stage === 'approach') {
+    // 5. Yarn Chase & 6. Yarn Ledge Drop (Physical rolling yarn_ball)
+    if (id === "yarn_chase" || id === "yarn_ledge_drop") {
+      if (scenario.stage === "approach") {
         if (stepNavigation(dt)) return;
         const plat = getCurrentPlatform();
-        const yarnX = clamp(body.x + body.facing * 42, plat.left + 26, plat.right - 26);
         data.yarn = createProp({
-          sprite: 'yarn_ball',
-          x: yarnX,
+          sprite: "yarn_ball",
+          x: clamp(body.x + body.facing * 56, plat.left + 32, plat.right - 32),
           y: plat.top,
-          width: 34,
-          height: 34,
-          layer: 'front',
-          anchor: 'bottom',
-          radius: 17,
-          vx: body.facing * 145,
-          vy: -130,
-          restitution: 0.66,
-          friction: 0.965,
-        });
-        data.batCount = 0;
-        data.batTimer = 0;
-        scenario.stage = 'chase';
-        scenario.phaseTime = 0;
-        return;
-      }
-      if (scenario.stage === 'chase') {
-        const yarn = data.yarn;
-        const plat = getCurrentPlatform();
-        stepPhysicsProp(yarn, dt);
-
-        if (data.batTimer > 0) {
-          data.batTimer -= dt;
-          setSprite('pounce_bat');
-        } else {
-          const distX = yarn.x - body.x;
-          if (Math.abs(distX) > 26) {
-            walkTowardX(yarn.x, dt, SPRINT_SPEED, plat);
-          } else {
-            const kickDir = body.x > plat.centerX ? -1 : 1;
-            body.facing = kickDir;
-            yarn.vx = kickDir * (165 + Math.random() * 80);
-            yarn.vy = -(120 + Math.random() * 90);
-            data.batCount += 1;
-            data.batTimer = 0.28;
-            setSprite('pounce_bat');
-            spawnParticle('sparkle', yarn.x, yarn.y - 18);
-          }
-        }
-
-        if (scenario.phaseTime >= 6.2 || data.batCount >= 5) {
-          if (yarn) yarn.el.classList.add('is-fading');
-          scenario.stage = 'finish';
-          scenario.phaseTime = 0;
-        }
-        return;
-      }
-      if (scenario.stage === 'finish') {
-        setSprite('idle_sit');
-        if (scenario.phaseTime >= 0.65) finishScenario();
-        return;
-      }
-    }
-
-    // 5. Yarn Ledge Drop
-    if (id === 'yarn_ledge_drop') {
-      if (scenario.stage === 'approach') {
-        if (stepNavigation(dt)) return;
-        const plat = getPlatformById(data.ledgeId) || getCurrentPlatform();
-        const atEdge = walkTowardX(data.edgeX, dt, WALK_SPEED, plat);
-        if (atEdge) {
-          body.facing = data.dropDir;
-          data.yarn = createProp({
-            sprite: 'yarn_ball',
-            x: body.x + data.dropDir * 24,
-            y: plat.top,
-            width: 34,
-            height: 34,
-            layer: 'front',
-            anchor: 'bottom',
-            radius: 17,
-            restitution: 0.68,
-            friction: 0.96,
-          });
-          scenario.stage = 'nudge';
-          scenario.phaseTime = 0;
-        }
-        return;
-      }
-      if (scenario.stage === 'nudge') {
-        setSprite('pounce_bat');
-        if (scenario.phaseTime >= 0.32 && !data.nudged) {
-          data.nudged = true;
-          data.yarn.vx = data.dropDir * 125;
-          data.yarn.vy = -85;
-          spawnParticle('sparkle', data.yarn.x, data.yarn.y - 16);
-        }
-        if (data.nudged) {
-          stepPhysicsProp(data.yarn, dt);
-        }
-        if (scenario.phaseTime >= 1.55) {
-          scenario.stage = 'watch_fall';
-          scenario.phaseTime = 0;
-          setSprite('doze_nod');
-        }
-        return;
-      }
-      if (scenario.stage === 'watch_fall') {
-        stepPhysicsProp(data.yarn, dt);
-        if (scenario.phaseTime >= 0.75) {
-          const landingPlat = getPlatformById(data.yarn.platformId) || getFloorPlatform();
-          startJumpToPlatform(landingPlat, data.yarn.x - data.dropDir * 28);
-          scenario.stage = 'chase_below';
-          scenario.phaseTime = 0;
-        }
-        return;
-      }
-      if (scenario.stage === 'chase_below') {
-        stepPhysicsProp(data.yarn, dt);
-        if (stepActiveJump(dt)) return;
-        const plat = getCurrentPlatform();
-        walkTowardX(data.yarn.x, dt, SPRINT_SPEED, plat);
-        if (scenario.phaseTime >= 2.2) {
-          data.yarn.el.classList.add('is-fading');
-          scenario.stage = 'finish';
-          scenario.phaseTime = 0;
-        }
-        return;
-      }
-      if (scenario.stage === 'finish') {
-        setSprite('idle_sit');
-        if (scenario.phaseTime >= 0.55) finishScenario();
-        return;
-      }
-    }
-
-    // 6. Feather Hunt
-    if (id === 'feather_hunt') {
-      if (scenario.stage === 'approach') {
-        if (stepNavigation(dt)) return;
-        const plat = getCurrentPlatform();
-        data.anchorX = clamp(body.x, 90, viewport.width - 90);
-        data.wandHeight = Math.max(110, Math.min(260, plat.top - 78));
-        data.wandTop = Math.max(0, plat.top - data.wandHeight - 62);
-        data.wand = createProp({
-          sprite: 'feather_wand',
-          x: data.anchorX,
-          y: data.wandTop,
-          width: 56,
-          height: data.wandHeight,
-          layer: 'front',
-          anchor: 'top',
-          extraClass: 'is-swinging',
-        });
-        data.swats = 0;
-        data.leapTimer = 0;
-        data.inLeap = false;
-        data.leapVy = 0;
-        scenario.stage = 'hunt';
-        scenario.phaseTime = 0;
-        return;
-      }
-      if (scenario.stage === 'hunt') {
-        const plat = getCurrentPlatform();
-        const swingFreq = reducedMotion ? 1.4 : 3.2;
-        const maxAngle = reducedMotion ? 10 : 24;
-        const angleDeg = Math.sin(scenario.phaseTime * swingFreq) * maxAngle;
-        data.wand.rotation = angleDeg;
-        renderProp(data.wand);
-
-        const rad = (angleDeg * Math.PI) / 180;
-        const tipX = data.anchorX - Math.sin(rad) * data.wandHeight * 0.88;
-
-        if (data.inLeap) {
-          data.leapVy += GRAVITY * dt;
-          body.offsetY += data.leapVy * dt;
-          if (body.offsetY <= -38) {
-            setSprite('pounce_bat');
-          } else {
-            setSprite(data.leapVy < 0 ? 'jump_up' : 'fall_down');
-          }
-          if (body.offsetY >= 0) {
-            body.offsetY = 0;
-            data.inLeap = false;
-            data.leapTimer = 0.75;
-            setSprite('idle_sit');
-          }
-        } else {
-          data.leapTimer = Math.max(0, data.leapTimer - dt);
-          const dist = Math.abs(tipX - body.x);
-          if (dist > 14) {
-            walkTowardX(tipX, dt, WALK_SPEED * 1.35, plat);
-          } else {
-            body.facing = tipX >= body.x ? 1 : -1;
-            setSprite('idle_sit');
-          }
-          if (dist < 26 && data.leapTimer <= 0 && !reducedMotion) {
-            data.inLeap = true;
-            data.leapVy = -430;
-            data.swats += 1;
-            spawnParticle('sparkle', tipX, plat.top - 64);
-          }
-        }
-
-        if (scenario.phaseTime >= 6.4 || data.swats >= 3) {
-          body.offsetY = 0;
-          data.wand.el.classList.add('is-fading');
-          scenario.stage = 'finish';
-          scenario.phaseTime = 0;
-        }
-        return;
-      }
-      if (scenario.stage === 'finish') {
-        setSprite('idle_sit');
-        if (scenario.phaseTime >= 0.6) finishScenario();
-        return;
-      }
-    }
-
-    // 7. Cardboard Box (If I Fits, I Sits)
-    if (id === 'box_fits_sits') {
-      if (scenario.stage === 'approach') {
-        if (stepNavigation(dt)) return;
-        const plat = getCurrentPlatform();
-        data.boxX = clamp(data.boxX ?? plat.centerX, plat.left + 52, plat.right - 52);
-        data.box = createProp({
-          sprite: 'cardboard_box',
-          x: data.boxX,
-          y: plat.top,
-          width: 74,
+          width: 54,
           height: 54,
-          layer: 'front',
-          anchor: 'bottom',
+          layer: "front",
+          anchor: "bottom",
+          radius: 27,
+          restitution: 0.6,
+          friction: 0.96,
         });
-        scenario.stage = 'walk_to_box';
+        data.yarn.vx = body.facing * 180;
+        data.yarn.vy = -120;
+        data.total = randRange(45, 90);
+        scenario.stage = "chase";
         scenario.phaseTime = 0;
         return;
       }
-      if (scenario.stage === 'walk_to_box') {
-        const plat = getCurrentPlatform();
-        const sideX = body.x < data.boxX ? data.boxX - 42 : data.boxX + 42;
-        const arrived = walkTowardX(sideX, dt, WALK_SPEED, plat);
-        if (arrived) {
-          body.facing = data.boxX >= body.x ? 1 : -1;
-          scenario.stage = 'hop_in';
-          scenario.phaseTime = 0;
-          data.hopStartX = body.x;
-        }
-        return;
-      }
-      if (scenario.stage === 'hop_in') {
-        const t = clamp(scenario.phaseTime / 0.45, 0, 1);
-        body.x = lerp(data.hopStartX, data.boxX, t);
-        body.offsetY = -Math.sin(t * Math.PI) * 38;
-        setSprite(t < 0.5 ? 'jump_up' : 'fall_down');
-        if (t >= 1) {
-          body.offsetY = 6;
-          scenario.stage = 'peek';
-          scenario.phaseTime = 0;
-          setSprite('idle_sit');
-        }
-        return;
-      }
-      if (scenario.stage === 'peek') {
-        body.offsetY = 6;
-        if (scenario.phaseTime > 1.5 && scenario.phaseTime < 2.2) {
-          setSprite('pounce_bat');
-        } else if (scenario.phaseTime > 2.8) {
-          setSprite('doze_nod');
+      if (scenario.stage === "chase") {
+        stepPhysicsProp(data.yarn, dt);
+        const dx = data.yarn.x - body.x;
+        body.facing = dx >= 0 ? 1 : -1;
+        if (Math.abs(dx) > 48) {
+          const speed = 155;
+          body.x = clamp(body.x + Math.sign(dx) * speed * dt, 40, viewport.width - 40);
+          const f = Math.floor(scenario.phaseTime * (reducedMotion ? 2 : 8)) % 4;
+          setSprite(WALK_CYCLE[f]);
         } else {
-          setSprite('idle_sit');
+          setSprite("pounce_bat");
+          data.yarn.vx = body.facing * randRange(160, 260);
+          data.yarn.vy = -randRange(140, 240);
         }
-        if (scenario.phaseTime >= 4.4) {
-          scenario.stage = 'hop_out';
-          scenario.phaseTime = 0;
-          data.exitX = data.boxX + (body.facing || 1) * 48;
+        if (scenario.phaseTime >= data.total) {
+          data.yarn.el.classList.add("is-fading");
+          finishScenario();
         }
-        return;
-      }
-      if (scenario.stage === 'hop_out') {
-        const plat = getCurrentPlatform();
-        const targetExit = clamp(data.exitX, plat.left + 28, plat.right - 28);
-        const t = clamp(scenario.phaseTime / 0.45, 0, 1);
-        body.x = lerp(data.boxX, targetExit, t);
-        body.offsetY = -Math.sin(t * Math.PI) * 36;
-        setSprite(t < 0.5 ? 'jump_up' : 'fall_down');
-        if (t >= 1) {
-          body.offsetY = 0;
-          if (data.box) data.box.el.classList.add('is-fading');
-          scenario.stage = 'finish';
-          scenario.phaseTime = 0;
-        }
-        return;
-      }
-      if (scenario.stage === 'finish') {
-        setSprite('idle_sit');
-        if (scenario.phaseTime >= 0.55) finishScenario();
         return;
       }
     }
 
-    // 8. Plush Fish Cuddle & Bunny-Kick
-    if (id === 'plush_cuddle_kick') {
-      if (scenario.stage === 'approach') {
+    // 7. Feather Hunt (Integrated wand_0..1)
+    if (id === "feather_hunt") {
+      if (scenario.stage === "approach") {
         if (stepNavigation(dt)) return;
-        const plat = getCurrentPlatform();
-        const fishX = clamp(body.x + body.facing * 36, plat.left + 28, plat.right - 28);
-        data.fish = createProp({
-          sprite: 'plush_fish',
-          x: fishX,
-          y: plat.top,
-          width: 44,
-          height: 30,
-          layer: 'front',
-          anchor: 'bottom',
-          radius: 14,
-          restitution: 0.35,
-          friction: 0.9,
-        });
-        scenario.stage = 'pounce';
+        body.isScene = true;
+        data.total = randRange(45, 95);
+        scenario.stage = "hunt";
         scenario.phaseTime = 0;
         return;
       }
-      if (scenario.stage === 'pounce') {
-        stepPhysicsProp(data.fish, dt);
-        setSprite('pounce_bat');
-        if (scenario.phaseTime >= 0.45) {
-          data.fish.vx = body.facing * 55;
-          data.fish.vy = -70;
-          scenario.stage = 'kick';
-          scenario.phaseTime = 0;
+      if (scenario.stage === "hunt") {
+        body.isScene = true;
+        const f = Math.floor(scenario.phaseTime * (reducedMotion ? 1.2 : 2.6)) % 2;
+        setSprite(f === 0 ? "wand_0" : "wand_1");
+        if (scenario.phaseTime >= data.total) {
+          body.isScene = false;
+          finishScenario();
         }
-        return;
-      }
-      if (scenario.stage === 'kick') {
-        stepPhysicsProp(data.fish, dt);
-        const frame = Math.floor(scenario.phaseTime * (reducedMotion ? 2 : 5)) % 2;
-        setSprite(frame === 0 ? 'catnip_roll_1' : 'catnip_roll_2');
-        body.x = lerp(body.x, data.fish.x - body.facing * 12, dt * 3);
-        if (scenario.phaseTime >= 2.8) {
-          spawnParticle('heart', body.x, body.y - 44);
-          scenario.stage = 'cuddle';
-          scenario.phaseTime = 0;
-        }
-        return;
-      }
-      if (scenario.stage === 'cuddle') {
-        stepPhysicsProp(data.fish, dt);
-        setSprite('sleep_curl');
-        if (scenario.phaseTime >= 2.1) {
-          data.fish.el.classList.add('is-fading');
-        }
-        if (scenario.phaseTime >= 2.7) finishScenario();
         return;
       }
     }
 
-    // 9. Catnip Bliss
-    if (id === 'catnip_bliss') {
-      if (scenario.stage === 'approach') {
+    // 8. Box Fits Sits (Integrated box_0..3)
+    if (id === "box_fits_sits") {
+      if (scenario.stage === "approach") {
         if (stepNavigation(dt)) return;
-        const plat = getCurrentPlatform();
-        const potX = clamp(body.x + body.facing * 38, plat.left + 28, plat.right - 28);
-        data.pot = createProp({
-          sprite: 'catnip_pot',
-          x: potX,
-          y: plat.top,
-          width: 44,
-          height: 48,
-          layer: 'behind',
-          anchor: 'bottom',
-        });
-        data.sparkleTimer = 0.4;
-        scenario.stage = 'sniff';
+        body.isScene = true;
+        data.total = randRange(45, 100);
+        scenario.stage = "peek";
         scenario.phaseTime = 0;
         return;
       }
-      if (scenario.stage === 'sniff') {
-        setSprite('eat_bow');
-        body.bobbing = true;
-        if (scenario.phaseTime >= 1.5) {
-          body.bobbing = false;
-          scenario.stage = 'roll';
-          scenario.phaseTime = 0;
+      if (scenario.stage === "peek") {
+        body.isScene = true;
+        const seq = ["box_0", "box_1", "box_2", "box_3", "box_0", "box_2"];
+        const idx = Math.floor(scenario.phaseTime / 3.5) % seq.length;
+        setSprite(seq[idx]);
+        if (scenario.phaseTime >= data.total) {
+          body.isScene = false;
+          finishScenario();
         }
         return;
       }
-      if (scenario.stage === 'roll') {
-        const plat = getCurrentPlatform();
-        const rollIdx = Math.floor(scenario.phaseTime * (reducedMotion ? 1.8 : 4.2)) % 2;
-        setSprite(rollIdx === 0 ? 'catnip_roll_1' : 'catnip_roll_2');
-        if (!reducedMotion) {
-          const sway = Math.sin(scenario.phaseTime * 2.6) * 26 * dt;
-          body.x = clamp(body.x + sway, plat.left + 28, plat.right - 28);
+    }
+
+    // 9. Plush Cuddle Kick (Integrated plush_0..1)
+    if (id === "plush_cuddle_kick") {
+      if (scenario.stage === "approach") {
+        if (stepNavigation(dt)) return;
+        body.isScene = true;
+        data.total = randRange(50, 110);
+        scenario.stage = "play";
+        scenario.phaseTime = 0;
+        return;
+      }
+      if (scenario.stage === "play") {
+        body.isScene = true;
+        setSprite(scenario.phaseTime < data.total * 0.55 ? "plush_0" : "plush_1");
+        if (scenario.phaseTime >= data.total) {
+          body.isScene = false;
+          finishScenario();
         }
+        return;
+      }
+    }
+
+    // 10. Catnip Bliss (Integrated catnip_0..1)
+    if (id === "catnip_bliss") {
+      if (scenario.stage === "approach") {
+        if (stepNavigation(dt)) return;
+        body.isScene = true;
+        data.total = randRange(35, 75);
+        data.sparkleTimer = 1.2;
+        scenario.stage = "bliss";
+        scenario.phaseTime = 0;
+        return;
+      }
+      if (scenario.stage === "bliss") {
+        body.isScene = true;
+        setSprite(scenario.phaseTime < 6 ? "catnip_0" : "catnip_1");
         data.sparkleTimer -= dt;
         if (data.sparkleTimer <= 0) {
-          data.sparkleTimer = 0.75;
-          spawnParticle(Math.random() > 0.4 ? 'heart' : 'sparkle', body.x, body.y - 36);
+          data.sparkleTimer = 2.2;
+          spawnParticle(Math.random() > 0.4 ? "heart" : "sparkle", body.x, body.y - 70);
         }
-        if (scenario.phaseTime >= 4.2) {
-          data.pot.el.classList.add('is-fading');
-          scenario.stage = 'finish';
-          scenario.phaseTime = 0;
+        if (scenario.phaseTime >= data.total) {
+          body.isScene = false;
+          finishScenario();
         }
-        return;
-      }
-      if (scenario.stage === 'finish') {
-        setSprite('idle_sit');
-        if (scenario.phaseTime >= 0.65) finishScenario();
         return;
       }
     }
 
-    // 10. Snack Time
-    if (id === 'snack_time') {
-      if (scenario.stage === 'approach') {
+    // 11. Snack Time (Integrated eat_bow / eat_1)
+    if (id === "snack_time") {
+      if (scenario.stage === "approach") {
         if (stepNavigation(dt)) return;
-        const plat = getCurrentPlatform();
-        const bowlX = clamp(body.x + body.facing * 32, plat.left + 26, plat.right - 26);
-        body.facing = bowlX >= body.x ? 1 : -1;
-        data.bowl = createProp({
-          sprite: 'food_bowl',
-          x: bowlX,
-          y: plat.top,
-          width: 40,
-          height: 28,
-          layer: 'front',
-          anchor: 'bottom',
-        });
-        scenario.stage = 'eat';
+        body.isScene = true;
+        data.total = randRange(20, 45);
+        scenario.stage = "eat";
         scenario.phaseTime = 0;
         return;
       }
-      if (scenario.stage === 'eat') {
-        const pauseBeat = scenario.phaseTime > 2.0 && scenario.phaseTime < 2.65;
-        setSprite(pauseBeat ? 'idle_sit' : 'eat_bow');
-        body.bobbing = !pauseBeat;
-        if (scenario.phaseTime >= 4.4) {
-          body.bobbing = false;
-          scenario.stage = 'lick';
-          scenario.phaseTime = 0;
+      if (scenario.stage === "eat") {
+        body.isScene = true;
+        const f = Math.floor(scenario.phaseTime * 1.4) % 2;
+        setSprite(f === 0 ? "eat_bow" : "eat_1");
+        if (scenario.phaseTime >= data.total) {
+          body.isScene = false;
+          finishScenario();
         }
-        return;
-      }
-      if (scenario.stage === 'lick') {
-        setSprite('groom_lick');
-        if (scenario.phaseTime >= 0.9 && data.bowl) {
-          data.bowl.el.classList.add('is-fading');
-        }
-        if (scenario.phaseTime >= 1.55) finishScenario();
         return;
       }
     }
 
-    // 11. Water Break
-    if (id === 'water_break') {
-      if (scenario.stage === 'approach') {
+    // 12. Water Break (Integrated drink_lap / drink_1)
+    if (id === "water_break") {
+      if (scenario.stage === "approach") {
         if (stepNavigation(dt)) return;
-        const plat = getCurrentPlatform();
-        const bowlX = clamp(body.x + body.facing * 32, plat.left + 26, plat.right - 26);
-        body.facing = bowlX >= body.x ? 1 : -1;
-        data.bowl = createProp({
-          sprite: 'water_bowl',
-          x: bowlX,
-          y: plat.top,
-          width: 40,
-          height: 28,
-          layer: 'front',
-          anchor: 'bottom',
-        });
-        scenario.stage = 'drink';
+        body.isScene = true;
+        data.total = randRange(20, 45);
+        scenario.stage = "drink";
         scenario.phaseTime = 0;
         return;
       }
-      if (scenario.stage === 'drink') {
-        const pauseBeat = scenario.phaseTime > 1.8 && scenario.phaseTime < 2.4;
-        setSprite(pauseBeat ? 'idle_sit' : 'drink_lap');
-        body.bobbing = !pauseBeat;
-        if (scenario.phaseTime >= 4.2) {
-          body.bobbing = false;
-          if (data.bowl) data.bowl.el.classList.add('is-fading');
-          scenario.stage = 'finish';
-          scenario.phaseTime = 0;
+      if (scenario.stage === "drink") {
+        body.isScene = true;
+        const f = Math.floor(scenario.phaseTime * 1.4) % 2;
+        setSprite(f === 0 ? "drink_lap" : "drink_1");
+        if (scenario.phaseTime >= data.total) {
+          body.isScene = false;
+          finishScenario();
         }
-        return;
-      }
-      if (scenario.stage === 'finish') {
-        setSprite('idle_sit');
-        if (scenario.phaseTime >= 0.6) finishScenario();
         return;
       }
     }
 
-    // 12. Power Nap
-    if (id === 'power_nap') {
-      if (scenario.stage === 'sit') {
-        setSprite('idle_sit');
-        if (scenario.phaseTime >= 0.9) {
-          scenario.stage = 'doze';
+    // 13. Power Nap & 14. Groom Break (Realistic 3-7 min nap)
+    if (id === "power_nap") {
+      if (scenario.stage === "approach") {
+        if (stepNavigation(dt)) return;
+        data.dozeDur = randRange(20, 35);
+        data.sleepDur = randRange(160, 385);
+        data.zzzTimer = 2.0;
+        scenario.stage = "doze";
+        scenario.phaseTime = 0;
+        return;
+      }
+      if (scenario.stage === "doze") {
+        setSprite("doze_nod");
+        if (scenario.phaseTime >= data.dozeDur) {
+          scenario.stage = "sleep";
           scenario.phaseTime = 0;
         }
         return;
       }
-      if (scenario.stage === 'doze') {
-        setSprite('doze_nod');
-        if (scenario.phaseTime >= 1.6) {
-          scenario.stage = 'sleep';
-          scenario.phaseTime = 0;
-          data.zzzTimer = 0.5;
-        }
-        return;
-      }
-      if (scenario.stage === 'sleep') {
-        setSprite('sleep_curl');
+      if (scenario.stage === "sleep") {
+        setSprite("sleep_curl");
         data.zzzTimer -= dt;
         if (data.zzzTimer <= 0) {
-          data.zzzTimer = 1.45;
-          spawnParticle('zzz', body.x + body.facing * 14, body.y - 40, {
-            dx: body.facing * 16,
-            dy: -38,
-            rot: body.facing * 10,
-          });
+          data.zzzTimer = 3.2;
+          spawnParticle("zzz", body.x + 12, body.y - 54);
         }
-        if (scenario.phaseTime >= 5.2) {
-          scenario.stage = 'wake';
-          scenario.phaseTime = 0;
-        }
-        return;
-      }
-      if (scenario.stage === 'wake') {
-        setSprite('idle_sit');
-        if (scenario.phaseTime >= 0.85) finishScenario();
+        if (scenario.phaseTime >= data.sleepDur) finishScenario();
         return;
       }
     }
 
-    // 13. Groom Break
-    if (id === 'groom_break') {
-      if (scenario.stage === 'sit') {
-        setSprite('idle_sit');
-        if (scenario.phaseTime >= 0.65) {
-          scenario.stage = 'groom';
-          scenario.phaseTime = 0;
-        }
+    if (id === "groom_break") {
+      if (scenario.stage === "approach") {
+        if (stepNavigation(dt)) return;
+        data.total = randRange(15, 30);
+        scenario.stage = "groom";
+        scenario.phaseTime = 0;
         return;
       }
-      if (scenario.stage === 'groom') {
-        const cycle = scenario.phaseTime % 2.0;
-        setSprite(cycle < 1.35 ? 'groom_lick' : 'idle_sit');
-        if (scenario.phaseTime >= 4.8) {
-          finishScenario();
-        }
+      if (scenario.stage === "groom") {
+        setSprite("groom_lick");
+        if (scenario.phaseTime >= data.total) finishScenario();
         return;
       }
     }
 
-    // 14. Fourth Wall Tap (2.1x scale, 3 taps + fading SVG pawprints)
-    if (id === 'fourth_wall_tap') {
-      setSprite('fourth_wall');
-      body.fourthWall = true;
-
-      if (scenario.stage === 'zoom_in') {
-        const t = easeOutCubic(scenario.phaseTime / 0.7);
-        body.scale = lerp(1, FOURTH_WALL_SCALE, t);
-        body.x = lerp(data.startX, data.targetX, t);
-        body.y = lerp(data.startY, data.targetY, t);
-        if (scenario.phaseTime >= 0.7) {
-          body.scale = FOURTH_WALL_SCALE;
-          scenario.stage = 'tapping';
+    // 15. Full-Body Zoo-Glass Fourth-Wall Tap
+    if (id === "fourth_wall_tap") {
+      if (scenario.stage === "approach") {
+        if (stepNavigation(dt)) return;
+        body.fourthWall = true;
+        body.isScene = true;
+        data.tapTotal = randRange(12, 22);
+        data.pawTimer = 2.5;
+        scenario.stage = "walk_closer";
+        scenario.phaseTime = 0;
+        return;
+      }
+      if (scenario.stage === "walk_closer") {
+        const t = Math.min(1, scenario.phaseTime / 2.2);
+        body.scale = 1 + t * 0.45;
+        const f = Math.floor(scenario.phaseTime * 4) % 2;
+        setSprite(f === 0 ? "glass_walk_0" : "glass_walk_1");
+        if (t >= 1) {
+          scenario.stage = "tap_glass";
           scenario.phaseTime = 0;
         }
         return;
       }
-
-      if (scenario.stage === 'tapping') {
-        const tapSchedule = [0.45, 1.45, 2.45];
-        let bump = 0;
-
-        for (let i = 0; i < tapSchedule.length; i += 1) {
-          const beat = tapSchedule[i];
-          if (data.tapsDone === i && scenario.phaseTime >= beat) {
-            data.tapsDone += 1;
-            const pawOffsets = [
-              { dx: -26, dy: -82, rot: -14 },
-              { dx: 22, dy: -94, rot: 12 },
-              { dx: -4, dy: -74, rot: -4 },
-            ];
-            const offset = pawOffsets[i] || { dx: 0, dy: -84, rot: 0 };
-            spawnPawprint(body.x + offset.dx, body.y + offset.dy, offset.rot);
-          }
-          const delta = scenario.phaseTime - beat;
-          if (delta >= 0 && delta < 0.22 && !reducedMotion) {
-            bump = Math.sin((delta / 0.22) * Math.PI) * 0.14;
-          }
+      if (scenario.stage === "tap_glass") {
+        body.scale = 1.45;
+        const f = Math.floor(scenario.phaseTime * 2.2) % 2;
+        setSprite(f === 0 ? "glass_tap_0" : "glass_tap_1");
+        data.pawTimer -= dt;
+        if (data.pawTimer <= 0) {
+          data.pawTimer = 3.2;
+          spawnPawprint(body.x + (Math.random() > 0.5 ? -26 : 26), body.y - 105);
         }
-
-        body.scale = FOURTH_WALL_SCALE + bump;
-
-        if (scenario.phaseTime >= 3.65) {
-          scenario.stage = 'zoom_out';
+        if (scenario.phaseTime >= data.tapTotal) {
+          scenario.stage = "walk_back";
           scenario.phaseTime = 0;
-          const plat = getPlatformById(body.platformId) || getFloorPlatform();
-          data.returnX = clamp(body.x, plat.left + 32, plat.right - 32);
-          data.returnY = plat.top;
-          data.fromX = body.x;
-          data.fromY = body.y;
         }
         return;
       }
-
-      if (scenario.stage === 'zoom_out') {
-        const t = easeOutCubic(scenario.phaseTime / 0.65);
-        body.scale = lerp(FOURTH_WALL_SCALE, 1, t);
-        body.x = lerp(data.fromX, data.returnX, t);
-        body.y = lerp(data.fromY, data.returnY, t);
-        if (scenario.phaseTime >= 0.65) {
+      if (scenario.stage === "walk_back") {
+        const t = Math.min(1, scenario.phaseTime / 1.8);
+        body.scale = 1.45 - t * 0.45;
+        const f = Math.floor(scenario.phaseTime * 4) % 2;
+        setSprite(f === 0 ? "glass_walk_0" : "glass_walk_1");
+        if (t >= 1) {
           body.scale = 1;
-          body.onGround = true;
-          body.grounded = true;
+          body.fourthWall = false;
+          body.isScene = false;
           finishScenario();
         }
         return;
       }
-    }
-
-    // Generic fallback
-    if (scenario.elapsed >= scenario.duration) {
-      finishScenario();
     }
   }
 
   function renderActor() {
-    const tx = body.x - PET_HALF_W;
-    const ty = body.y - PET_HEIGHT + body.offsetY;
+    const w = body.isScene ? SCENE_WIDTH : PET_WIDTH;
+    const h = body.isScene ? SCENE_HEIGHT : PET_HEIGHT;
+    const tx = body.x - w / 2;
+    const ty = body.y - h + body.offsetY;
     actorEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${body.scale.toFixed(3)})`;
-    actorEl.classList.toggle('is-flipped', body.facing < 0 && !body.fourthWall);
+    actorEl.classList.toggle('is-scene', Boolean(body.isScene));
+    actorEl.classList.toggle('is-flipped', body.facing > 0 && !body.fourthWall);
     actorEl.classList.toggle('is-bobbing', Boolean(body.bobbing) && !reducedMotion);
     actorEl.classList.toggle('is-fourth-wall', Boolean(body.fourthWall));
   }
