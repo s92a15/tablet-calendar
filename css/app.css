@@ -1751,3 +1751,297 @@ body.is-kiosk .today-right .panel-head:first-child {
     display: none;
   }
 }
+
+/* ==========================================================================
+   Multi-Google-Account Tones & Settings UI
+   ========================================================================== */
+
+.acct-tone-1 {
+  --ev-bg: var(--acct-1-bg);
+  --ev-bar: var(--acct-1-bar);
+  --ev-ink: var(--acct-1-ink);
+  --ev-border: var(--acct-1-border);
+}
+
+.acct-tone-2 {
+  --ev-bg: var(--acct-2-bg);
+  --ev-bar: var(--acct-2-bar);
+  --ev-ink: var(--acct-2-ink);
+  --ev-border: var(--acct-2-border);
+}
+
+.acct-tone-3 {
+  --ev-bg: var(--acct-3-bg);
+  --ev-bar: var(--acct-3-bar);
+  --ev-ink: var(--acct-3-ink);
+  --ev-border: var(--acct-3-border);
+}
+
+.acct-tone-4 {
+  --ev-bg: var(--acct-4-bg);
+  --ev-bar: var(--acct-4-bar);
+  --ev-ink: var(--acct-4-ink);
+  --ev-border: var(--acct-4-border);
+}
+
+.acct-tone-5 {
+  --ev-bg: var(--acct-5-bg);
+  --ev-bar: var(--acct-5-bar);
+  --ev-ink: var(--acct-5-ink);
+  --ev-border: var(--acct-5-border);
+}
+
+.acct-tone-6 {
+  --ev-bg: var(--acct-6-bg);
+  --ev-bar: var(--acct-6-bar);
+  --ev-ink: var(--acct-6-ink);
+  --ev-border: var(--acct-6-border);
+}
+
+/* Account-tinted event surfaces across Month, Week, Day, Today, and Detail views */
+.month-pill[class*="acct-tone-"],
+.week-ev-card[class*="acct-tone-"],
+.day-allday-pill[class*="acct-tone-"],
+.day-event-card[class*="acct-tone-"],
+.event-row[class*="acct-tone-"],
+.detail-event-card[class*="acct-tone-"] {
+  background-color: var(--ev-bg);
+  border-color: var(--ev-border);
+  border-left-color: var(--ev-bar);
+  color: var(--ev-ink);
+}
+
+.month-pill[class*="acct-tone-"] .ev-time,
+.week-ev-card[class*="acct-tone-"] .ev-time,
+.day-event-card[class*="acct-tone-"] .ev-time,
+.event-row[class*="acct-tone-"] .ev-meta,
+.detail-event-card[class*="acct-tone-"] .ev-meta {
+  color: var(--ev-ink);
+  opacity: 0.85;
+}
+
+/* Calendar filter chip account tag (shown when 2+ distinct accounts exist) */
+.cal-acct-tag {
+  display: inline-flex;
+  align-items: center;
+  max-width: 7.5rem;
+  padding: 0.0625rem 0.4375rem;
+  margin-left: 0.375rem;
+  border-radius: 9999px;
+  border: 1px solid var(--ev-border);
+  background-color: var(--ev-bg);
+  color: var(--ev-ink);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+/* Settings dialog multi-account list */
+.acct-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  width: 100%;
+  margin-bottom: var(--space-12);
+}
+
+.acct-list-empty {
+  padding: var(--space-12) var(--space-md);
+  border-radius: 0.625rem;
+  border: 1px dashed var(--acct-border-subtle);
+  background-color: var(--acct-surface-subtle);
+  color: var(--acct-text-muted);
+  font-size: var(--space-12);
+  text-align: center;
+}
+
+.acct-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: var(--space-12);
+  border-radius: var(--space-12);
+  border: 1px solid var(--acct-border-subtle);
+  border-left-width: 4px;
+  border-left-color: var(--ev-bar, var(--acct-1-bar));
+  background-color: var(--acct-surface);
+  color: var(--acct-text-primary);
+}
+
+.acct-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.acct-row-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.acct-row-email {
+  font-size: var(--space-12);
+  font-weight: 600;
+  color: var(--acct-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acct-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--space-sm);
+  border-radius: 9999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.acct-badge--primary {
+  background-color: var(--ev-bg, var(--acct-1-bg));
+  color: var(--ev-ink, var(--acct-1-ink));
+  border: 1px solid var(--ev-border, var(--acct-1-border));
+}
+
+.acct-badge--ok {
+  background-color: var(--acct-status-ok-bg);
+  color: var(--acct-status-ok-ink);
+}
+
+.acct-badge--expired {
+  background-color: var(--acct-status-warn-bg);
+  color: var(--acct-status-warn-ink);
+}
+
+.acct-row-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+}
+
+.acct-alias-input {
+  flex: 1 1 10rem;
+  min-width: 0;
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--space-sm);
+  border: 1px solid var(--acct-border-subtle);
+  background-color: var(--acct-surface-subtle);
+  color: var(--acct-text-primary);
+  font-size: 0.8125rem;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.acct-alias-input:focus-visible {
+  outline: 2px solid var(--acct-focus-ring);
+  outline-offset: 1px;
+  border-color: var(--acct-focus-ring);
+  background-color: var(--acct-surface);
+}
+
+.acct-row-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.acct-action-btn {
+  padding: 0.3125rem 0.625rem;
+  border-radius: var(--space-sm);
+  border: 1px solid var(--acct-border-subtle);
+  background-color: var(--acct-surface-subtle);
+  color: var(--acct-text-primary);
+  font-size: var(--space-12);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.acct-action-btn:hover {
+  background-color: var(--acct-surface);
+  border-color: var(--acct-text-muted);
+}
+
+.acct-action-btn:focus-visible {
+  outline: 2px solid var(--acct-focus-ring);
+  outline-offset: 2px;
+}
+
+.acct-action-btn--warn {
+  background-color: var(--acct-status-warn-bg);
+  color: var(--acct-status-warn-ink);
+  border-color: var(--acct-4-border);
+}
+
+.acct-action-btn--danger {
+  background-color: var(--acct-danger-bg);
+  color: var(--acct-danger-ink);
+  border-color: var(--acct-danger-border);
+}
+
+/* 6 Circular Account Swatches */
+.acct-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.acct-swatch-btn {
+  width: 1.375rem;
+  height: 1.375rem;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background-color: var(--swatch-bar, var(--acct-1-bar));
+  cursor: pointer;
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.acct-swatch-btn:hover {
+  transform: scale(1.1);
+}
+
+.acct-swatch-btn:focus-visible {
+  outline: 2px solid var(--acct-focus-ring);
+  outline-offset: 2px;
+}
+
+.acct-swatch-btn[data-color-key="1"] {
+  --swatch-bar: var(--acct-1-bar);
+}
+
+.acct-swatch-btn[data-color-key="2"] {
+  --swatch-bar: var(--acct-2-bar);
+}
+
+.acct-swatch-btn[data-color-key="3"] {
+  --swatch-bar: var(--acct-3-bar);
+}
+
+.acct-swatch-btn[data-color-key="4"] {
+  --swatch-bar: var(--acct-4-bar);
+}
+
+.acct-swatch-btn[data-color-key="5"] {
+  --swatch-bar: var(--acct-5-bar);
+}
+
+.acct-swatch-btn[data-color-key="6"] {
+  --swatch-bar: var(--acct-6-bar);
+}
+
+.acct-swatch-btn.is-selected {
+  box-shadow: 0 0 0 2px var(--acct-ring-offset), 0 0 0 4px var(--swatch-bar);

@@ -104,7 +104,7 @@ function findActiveOrUpcomingEvent(nowDate, personalEvents, hiddenCalendarIds) {
   let best = null;
   for (let i = 0; i < personalEvents.length; i++) {
     const ev = personalEvents[i];
-    if (!ev || ev.isAllDay || hiddenSet.has(ev.calendarId)) continue;
+    if (!ev || ev.isAllDay || ev.isPrimaryAccount === false || hiddenSet.has(ev.calendarId)) continue;
     const startMs = new Date(ev.start).getTime();
     const endMs = new Date(ev.end).getTime();
     if (isNaN(startMs) || isNaN(endMs)) continue;

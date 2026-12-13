@@ -1,109 +1,475 @@
-/**
- * Google Identity Services (GIS) OAuth 2.0 管理模組 (js/google-auth.js)
- */
+const ACCOUNTS_STORAGE_KEY = 'tablet_cal_google_accounts_v2';
+const LEGACY_SESSION_STORAGE_KEY = 'tablet_cal_google_session_v1';
+const SESSION_BUFFER_MS = 30_000;
+const PRIMARY_CALENDAR_URL =
+  'https://www.googleapis.com/calendar/v3/users/me/calendarList/primary';
 
-const SESSION_KEY = 'tablet_cal_google_session_v1';
-const SCOPES = 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/tasks';
+export const PRIMARY_SCOPES =
+  'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/tasks';
+export const CALENDAR_SCOPE =
+  'https://www.googleapis.com/auth/calendar.readonly';
+export const ACCOUNT_COLOR_KEYS = ['1', '2', '3', '4', '5', '6'];
 
-export function isGisReady() {
-  return Boolean(window.google && window.google.accounts && window.google.accounts.oauth2);
-}
-
-export function getGoogleSession() {
+function getStorage() {
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed.accessToken || !parsed.expiresAt) return null;
-    // 預留 30 秒緩衝
-    if (Date.now() >= parsed.expiresAt - 30 * 1000) return null;
-    return parsed;
+    if (typeof globalThis !== 'undefined' && globalThis.localStorage) {
+      return globalThis.localStorage;
+    }
   } catch {
     return null;
   }
+  return null;
+}
+
+function normalizeEmail(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
+function defaultLabelFromEmail(email) {
+  const clean = String(email || '').trim();
+  const atIndex = clean.indexOf('@');
+  return atIndex > 0 ? clean.slice(0, atIndex) : clean || 'Account';
+}
+
+function normalizeAccountRecord(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const email = String(raw.email || '').trim();
+  if (!email) return null;
+
+  const colorKey = ACCOUNT_COLOR_KEYS.includes(String(raw.colorKey))
+    ? String(raw.colorKey)
+    : ACCOUNT_COLOR_KEYS[0];
+
+  const label = String(raw.label || '').trim() || defaultLabelFromEmail(email);
+
+  return {
+    email,
+    label,
+    colorKey,
+    isPrimary: Boolean(raw.isPrimary),
+    accessToken: String(raw.accessToken || ''),
+    expiresAt: Number(raw.expiresAt) || 0,
+  };
+}
+
+function ensureSinglePrimary(accounts) {
+  if (!accounts.length) return [];
+  let foundPrimary = false;
+  const normalized = accounts.map((acc) => {
+    if (acc.isPrimary && !foundPrimary) {
+      foundPrimary = true;
+      return { ...acc, isPrimary: true };
+    }
+    return { ...acc, isPrimary: false };
+  });
+
+  if (!foundPrimary) {
+    normalized[0] = { ...normalized[0], isPrimary: true };
+  }
+  return normalized;
+}
+
+function saveGoogleAccounts(accounts) {
+  const storage = getStorage();
+  if (!storage) return;
+  const cleaned = ensureSinglePrimary(
+    accounts.map(normalizeAccountRecord).filter(Boolean)
+  );
+  try {
+    storage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(cleaned));
+  } catch {
+    // Ignore quota or privacy-mode storage errors
+  }
+}
+
+function pickNextUnusedColorKey(accounts) {
+  const used = new Set(accounts.map((acc) => String(acc.colorKey)));
+  const available = ACCOUNT_COLOR_KEYS.find((key) => !used.has(key));
+  if (available) return available;
+  return ACCOUNT_COLOR_KEYS[accounts.length % ACCOUNT_COLOR_KEYS.length];
+}
+
+function migrateLegacySessionIfNeeded(storage) {
+  let rawV1 = null;
+  try {
+    rawV1 = storage.getItem(LEGACY_SESSION_STORAGE_KEY);
+  } catch {
+    return [];
+  }
+  if (!rawV1) return [];
+
+  try {
+    const parsed = JSON.parse(rawV1);
+    const email = String(parsed?.email || parsed?.emailHint || '').trim();
+    const accessToken = String(parsed?.accessToken || parsed?.access_token || '');
+    const expiresAt = Number(parsed?.expiresAt || parsed?.expires_at) || 0;
+
+    if (!email) {
+      storage.removeItem(LEGACY_SESSION_STORAGE_KEY);
+      return [];
+    }
+
+    const migrated = [
+      {
+        email,
+        label: defaultLabelFromEmail(email),
+        colorKey: '1',
+        isPrimary: true,
+        accessToken,
+        expiresAt,
+      },
+    ];
+
+    storage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(migrated));
+    storage.removeItem(LEGACY_SESSION_STORAGE_KEY);
+    return migrated;
+  } catch {
+    return [];
+  }
+}
+
+async function resolveCanonicalEmail(accessToken) {
+  const resp = await fetch(PRIMARY_CALENDAR_URL, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: 'application/json',
+    },
+  });
+
+  if (!resp.ok) {
+    const text = await resp.text().catch(() => '');
+    throw new Error(
+      `Failed to resolve Google account email (${resp.status}): ${text || resp.statusText}`
+    );
+  }
+
+  const data = await resp.json();
+  const email = String(data?.id || '').trim();
+  if (!email) {
+    throw new Error('Google primary calendar response did not include an email id.');
+  }
+  return email;
+}
+
+function revokeAccessToken(accessToken) {
+  if (
+    !accessToken ||
+    typeof globalThis === 'undefined' ||
+    !globalThis.google?.accounts?.oauth2?.revoke
+  ) {
+    return;
+  }
+  try {
+    globalThis.google.accounts.oauth2.revoke(accessToken, () => {});
+  } catch {
+    // Best-effort revocation
+  }
+}
+
+export function isGisReady() {
+  return Boolean(
+    typeof globalThis !== 'undefined' &&
+      globalThis.google?.accounts?.oauth2?.initTokenClient
+  );
+}
+
+export function isAccountSessionValid(acc) {
+  if (!acc || typeof acc !== 'object') return false;
+  if (!acc.accessToken) return false;
+  return Number(acc.expiresAt) > Date.now() + SESSION_BUFFER_MS;
+}
+
+export function getGoogleAccounts() {
+  const storage = getStorage();
+  if (!storage) return [];
+
+  let rawV2 = null;
+  try {
+    rawV2 = storage.getItem(ACCOUNTS_STORAGE_KEY);
+  } catch {
+    return [];
+  }
+
+  if (rawV2) {
+    try {
+      const parsed = JSON.parse(rawV2);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return ensureSinglePrimary(
+          parsed.map(normalizeAccountRecord).filter(Boolean)
+        );
+      }
+    } catch {
+      // Fall through to check legacy v1 migration
+    }
+  }
+
+  return migrateLegacySessionIfNeeded(storage);
+}
+
+export function getPrimaryGoogleAccount() {
+  const accounts = getGoogleAccounts();
+  if (!accounts.length) return null;
+  return accounts.find((acc) => acc.isPrimary) || accounts[0] || null;
+}
+
+export function getGoogleSession() {
+  const primary = getPrimaryGoogleAccount();
+  return isAccountSessionValid(primary) ? primary : null;
 }
 
 export function getGoogleEmailHint() {
-  try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    if (!raw) return '';
-    const parsed = JSON.parse(raw);
-    return parsed.email || '';
-  } catch {
-    return '';
+  const primary = getPrimaryGoogleAccount();
+  return primary?.email || '';
+}
+
+export async function signInGoogleAccount(
+  clientId,
+  { silent = false, loginHint = '', isPrimary = false, forceSelect = false } = {}
+) {
+  if (!clientId) {
+    throw new Error('Google OAuth clientId is required.');
   }
-}
+  if (!isGisReady()) {
+    throw new Error('Google Identity Services (GIS) is not ready.');
+  }
 
-function saveGoogleSession(session) {
-  try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  } catch {}
-}
+  const existingAccounts = getGoogleAccounts();
+  const hintLower = normalizeEmail(loginHint);
+  const matchedExisting = hintLower
+    ? existingAccounts.find((a) => normalizeEmail(a.email) === hintLower)
+    : null;
 
-export function clearGoogleSession() {
-  try {
-    localStorage.removeItem(SESSION_KEY);
-  } catch {}
-}
+  const willBePrimary =
+    Boolean(isPrimary) ||
+    existingAccounts.length === 0 ||
+    Boolean(matchedExisting?.isPrimary);
 
-export function signInWithGoogle(clientId, { silent = false, loginHint = '' } = {}) {
-  return new Promise((resolve, reject) => {
-    if (!clientId) {
-      reject(new Error('尚未設定 Google 用戶端編號'));
-      return;
-    }
-    if (!isGisReady()) {
-      reject(new Error('Google 登入元件尚未載入完成，請稍後再試'));
-      return;
-    }
+  const scope = willBePrimary ? PRIMARY_SCOPES : CALENDAR_SCOPE;
 
-    const hint = loginHint || getGoogleEmailHint();
-    const tokenClient = window.google.accounts.oauth2.initTokenClient({
+  const tokenResponse = await new Promise((resolve, reject) => {
+    let settled = false;
+    const finishResolve = (val) => {
+      if (!settled) {
+        settled = true;
+        resolve(val);
+      }
+    };
+    const finishReject = (err) => {
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    };
+
+    const tokenClient = globalThis.google.accounts.oauth2.initTokenClient({
       client_id: clientId,
-      scope: SCOPES,
-      hint: hint || undefined,
-      callback: async (resp) => {
-        if (resp.error) {
-          reject(new Error(resp.error_description || resp.error));
+      scope,
+      callback: (resp) => {
+        if (!resp || resp.error) {
+          finishReject(
+            new Error(resp?.error_description || resp?.error || 'Google sign-in failed.')
+          );
           return;
         }
-        const expiresIn = Number(resp.expires_in || 3600);
-        const session = {
-          accessToken: resp.access_token,
-          expiresAt: Date.now() + expiresIn * 1000,
-          email: hint || ''
-        };
-
-        // 順帶讀取主日曆 id 作為帳號 email 提示（無需額外 scope）
-        try {
-          const calRes = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList/primary', {
-            headers: { Authorization: `Bearer ${resp.access_token}` }
-          });
-          if (calRes.ok) {
-            const calJson = await calRes.json();
-            if (calJson && calJson.id) session.email = calJson.id;
-          }
-        } catch {}
-
-        saveGoogleSession(session);
-        resolve(session);
+        finishResolve(resp);
       },
       error_callback: (err) => {
-        reject(new Error((err && err.message) || 'Google 授權視窗已關閉或失敗'));
-      }
+        finishReject(
+          new Error(err?.message || err?.type || 'Google sign-in popup error.')
+        );
+      },
     });
 
-    const promptVal = silent ? '' : (hint ? '' : 'select_account');
-    tokenClient.requestAccessToken({ prompt: promptVal });
+    if (forceSelect) {
+      tokenClient.requestAccessToken({ prompt: 'select_account' });
+    } else if (silent) {
+      const reqOpts = { prompt: '' };
+      if (loginHint) reqOpts.hint = loginHint;
+      tokenClient.requestAccessToken(reqOpts);
+    } else {
+      const reqOpts = { prompt: loginHint ? '' : 'select_account' };
+      if (loginHint) reqOpts.hint = loginHint;
+      tokenClient.requestAccessToken(reqOpts);
+    }
+  });
+
+  const accessToken = String(tokenResponse.access_token || '');
+  if (!accessToken) {
+    throw new Error('Google sign-in returned an empty access token.');
+  }
+
+  const expiresInSec = Number(tokenResponse.expires_in) || 3600;
+  const expiresAt = Date.now() + expiresInSec * 1000;
+  const canonicalEmail = await resolveCanonicalEmail(accessToken);
+  const canonicalLower = normalizeEmail(canonicalEmail);
+
+  const currentAccounts = getGoogleAccounts();
+  const hasPrimary = currentAccounts.some((acc) => acc.isPrimary);
+  const existingIdx = currentAccounts.findIndex(
+    (acc) => normalizeEmail(acc.email) === canonicalLower
+  );
+
+  let updatedAccounts;
+  let savedAccount;
+
+  if (existingIdx >= 0) {
+    const prev = currentAccounts[existingIdx];
+    const shouldBePrimary = Boolean(isPrimary) || prev.isPrimary || !hasPrimary;
+    savedAccount = {
+      ...prev,
+      email: canonicalEmail,
+      accessToken,
+      expiresAt,
+      isPrimary: shouldBePrimary,
+    };
+    updatedAccounts = currentAccounts.map((acc, idx) => {
+      if (idx === existingIdx) return savedAccount;
+      return shouldBePrimary ? { ...acc, isPrimary: false } : acc;
+    });
+  } else {
+    const shouldBePrimary = Boolean(isPrimary) || !hasPrimary;
+    savedAccount = {
+      email: canonicalEmail,
+      label: defaultLabelFromEmail(canonicalEmail),
+      colorKey: pickNextUnusedColorKey(currentAccounts),
+      isPrimary: shouldBePrimary,
+      accessToken,
+      expiresAt,
+    };
+    updatedAccounts = shouldBePrimary
+      ? [
+          savedAccount,
+          ...currentAccounts.map((acc) => ({ ...acc, isPrimary: false })),
+        ]
+      : [...currentAccounts, savedAccount];
+  }
+
+  saveGoogleAccounts(updatedAccounts);
+  return (
+    getGoogleAccounts().find((acc) => normalizeEmail(acc.email) === canonicalLower) ||
+    savedAccount
+  );
+}
+
+export function signInWithGoogle(clientId, opts = {}) {
+  return signInGoogleAccount(clientId, {
+    ...opts,
+    isPrimary: true,
   });
 }
 
-export function signOutGoogle() {
-  const session = getGoogleSession();
-  if (session && session.accessToken && isGisReady()) {
-    try {
-      window.google.accounts.oauth2.revoke(session.accessToken);
-    } catch {}
+export function updateGoogleAccountMeta(email, { label, colorKey } = {}) {
+  const target = normalizeEmail(email);
+  if (!target) return null;
+
+  const accounts = getGoogleAccounts();
+  let updated = null;
+
+  const nextAccounts = accounts.map((acc) => {
+    if (normalizeEmail(acc.email) !== target) return acc;
+    const nextLabel =
+      label !== undefined
+        ? String(label).trim() || defaultLabelFromEmail(acc.email)
+        : acc.label;
+    const nextColorKey =
+      colorKey !== undefined && ACCOUNT_COLOR_KEYS.includes(String(colorKey))
+        ? String(colorKey)
+        : acc.colorKey;
+
+    updated = {
+      ...acc,
+      label: nextLabel,
+      colorKey: nextColorKey,
+    };
+    return updated;
+  });
+
+  if (updated) {
+    saveGoogleAccounts(nextAccounts);
   }
-  clearGoogleSession();
+  return updated;
+}
+
+export function setPrimaryGoogleAccount(email) {
+  const target = normalizeEmail(email);
+  if (!target) return getGoogleAccounts();
+
+  const accounts = getGoogleAccounts();
+  if (!accounts.some((acc) => normalizeEmail(acc.email) === target)) {
+    return accounts;
+  }
+
+  const nextAccounts = accounts.map((acc) => ({
+    ...acc,
+    isPrimary: normalizeEmail(acc.email) === target,
+  }));
+
+  saveGoogleAccounts(nextAccounts);
+  return getGoogleAccounts();
+}
+
+export function removeGoogleAccount(email) {
+  const target = normalizeEmail(email);
+  const accounts = getGoogleAccounts();
+  const toRemove = accounts.find((acc) => normalizeEmail(acc.email) === target);
+
+  if (toRemove?.accessToken) {
+    revokeAccessToken(toRemove.accessToken);
+  }
+
+  const remaining = accounts.filter((acc) => normalizeEmail(acc.email) !== target);
+  const storage = getStorage();
+
+  if (remaining.length === 0) {
+    if (storage) {
+      try {
+        storage.removeItem(ACCOUNTS_STORAGE_KEY);
+        storage.removeItem(LEGACY_SESSION_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return [];
+  }
+
+  saveGoogleAccounts(remaining);
+  return getGoogleAccounts();
+}
+
+export function signOutGoogle() {
+  const accounts = getGoogleAccounts();
+  for (const acc of accounts) {
+    if (acc.accessToken) {
+      revokeAccessToken(acc.accessToken);
+    }
+  }
+
+  const storage = getStorage();
+  if (storage) {
+    try {
+      storage.removeItem(ACCOUNTS_STORAGE_KEY);
+      storage.removeItem(LEGACY_SESSION_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
+export function clearGoogleSession(email = '') {
+  const accounts = getGoogleAccounts();
+  if (!accounts.length) return;
+
+  const target = normalizeEmail(email);
+  const nextAccounts = accounts.map((acc) => {
+    if (target && normalizeEmail(acc.email) !== target) {
+      return acc;
+    }
+    return {
+      ...acc,
+      accessToken: '',
+      expiresAt: 0,
+    };
+  });
+
+  saveGoogleAccounts(nextAccounts);
 }

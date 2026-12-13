@@ -15,8 +15,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/tokens.css?v=13" />
-  <link rel="stylesheet" href="./css/app.css?v=13" />
+  <link rel="stylesheet" href="./css/tokens.css?v=14" />
+  <link rel="stylesheet" href="./css/app.css?v=14" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -100,14 +100,11 @@
         </div>
 
         <div class="mode-panel">
-          <span class="form-label">個人 Google 日曆與待辦</span>
           <div class="google-auth-row">
-            <span id="cfgGoogleStatus" class="auth-status-text">尚未登入</span>
-            <div class="btn-group">
-              <button type="button" id="cfgGoogleSignInBtn" class="btn btn-sm btn-primary">使用 Google 帳號登入</button>
-              <button type="button" id="cfgGoogleSignOutBtn" class="btn btn-sm" hidden>登出</button>
-            </div>
+            <span class="form-label">個人 Google 日曆與待辦</span>
+            <button type="button" id="cfgAddGoogleAccountBtn" class="btn btn-sm btn-primary">+ 新增 Google 帳號</button>
           </div>
+          <div id="cfgGoogleAccountList" class="acct-list" aria-live="polite"></div>
         </div>
 
         <label class="checkbox-inline">
@@ -181,6 +178,6 @@
 
   <div id="toastBox" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=13"></script>
+  <script type="module" src="./js/app.js?v=14"></script>
 </body>
 </html>

@@ -5,6 +5,8 @@ import {
   fetchCalendarRange,
   fetchGoogleCalendarRange,
   fetchGooglePersonalBootstrap,
+  fetchMultiGoogleCalendarRange,
+  fetchMultiGooglePersonalBootstrap,
   fetchPersonalBootstrap,
   fetchTimetable,
   getDemoPersonalData,
@@ -14,10 +16,18 @@ import {
   pingSchoolApi
 } from './api.js';
 import {
+  ACCOUNT_COLOR_KEYS,
+  getGoogleAccounts,
   getGoogleEmailHint,
   getGoogleSession,
+  getPrimaryGoogleAccount,
+  isAccountSessionValid,
+  removeGoogleAccount,
+  setPrimaryGoogleAccount,
+  signInGoogleAccount,
   signInWithGoogle,
-  signOutGoogle
+  signOutGoogle,
+  updateGoogleAccountMeta
 } from './google-auth.js';
 import { computeAutoFocusTarget } from './auto-focus.js';
 import { fitAllPages, fitDetailDialog } from './auto-fit.js';
@@ -138,15 +148,24 @@ function updateGoogleAuthUi(expired = false) {
     return;
   }
   googleAuthBtn.hidden = false;
-  const session = getGoogleSession();
-  if (session) {
-    googleAuthBtn.textContent = session.email ? `Google (${session.email.split('@')[0]})` : 'Google 已連線';
-    googleAuthBtn.classList.remove('is-expired');
-  } else if (expired || getGoogleEmailHint()) {
-    googleAuthBtn.textContent = '重新登入 Google';
-    googleAuthBtn.classList.add('is-expired');
-  } else {
+  const accounts = getGoogleAccounts();
+  if (!accounts.length) {
     googleAuthBtn.textContent = '登入 Google';
+    googleAuthBtn.classList.remove('is-expired');
+    return;
+  }
+  const expiredCount = accounts.filter((a) => !isAccountSessionValid(a)).length;
+  if (expiredCount > 0 || expired) {
+    googleAuthBtn.textContent = accounts.length > 1
+      ? `重新登入 Google (${expiredCount || 1})`
+      : '重新登入 Google';
+    googleAuthBtn.classList.add('is-expired');
+  } else if (accounts.length === 1) {
+    const primary = accounts[0];
+    googleAuthBtn.textContent = primary.label ? `Google (${primary.label})` : 'Google 已連線';
+    googleAuthBtn.classList.remove('is-expired');
+  } else {
+    googleAuthBtn.textContent = `Google (${accounts.length} 帳號)`;
     googleAuthBtn.classList.remove('is-expired');
   }
 }
@@ -506,23 +525,43 @@ async function syncPersonalAll() {
       updateGoogleAuthUi(false);
       return;
     }
-    const session = await ensureGoogleAccessToken(true);
-    if (!session) {
+    const accounts = getGoogleAccounts();
+    if (!accounts.length) {
+      updateGoogleAuthUi(false);
+      return;
+    }
+    // 依序靜默更新過期帳號，避免 GIS 同時彈出多個視窗互相覆蓋
+    for (const acc of accounts) {
+      if (!isAccountSessionValid(acc)) {
+        try {
+          await signInGoogleAccount(state.config.googleClientId, {
+            silent: true,
+            loginHint: acc.email,
+            isPrimary: acc.isPrimary
+          });
+        } catch {}
+      }
+    }
+    const latestAccounts = getGoogleAccounts();
+    const hasAnyValid = latestAccounts.some((a) => isAccountSessionValid(a));
+    if (!hasAnyValid) {
       updateGoogleAuthUi(true);
+      setSyncText('請重新登入 Google');
       return;
     }
     try {
-      const data = await fetchGooglePersonalBootstrap(
-        session.accessToken,
+      const data = await fetchMultiGooglePersonalBootstrap(
+        latestAccounts,
         start.toISOString(),
-        end.toISOString()
+        end.toISOString(),
+        state.personal
       );
       if (data && data.ok) {
         state.personal = { ...data, isDemo: false };
         saveSwrCache('personal', state.personal);
         state.ui.lastSyncAt = new Date();
         setSyncText(`已同步 ${formatHm(new Date().toISOString())}`);
-        updateGoogleAuthUi(false);
+        updateGoogleAuthUi(latestAccounts.some((a) => !isAccountSessionValid(a)));
         renderAll();
         runAutoFocusCheck();
       }
@@ -566,10 +605,15 @@ async function syncCalendarRangeForCursor() {
   end.setDate(end.getDate() + 7);
 
   if (state.config.personalAuthMode === 'google') {
-    const session = await ensureGoogleAccessToken(true);
-    if (!session) return;
+    const accounts = getGoogleAccounts();
+    if (!accounts.length) return;
     try {
-      const res = await fetchGoogleCalendarRange(session.accessToken, start.toISOString(), end.toISOString());
+      const res = await fetchMultiGoogleCalendarRange(
+        accounts,
+        start.toISOString(),
+        end.toISOString(),
+        state.personal
+      );
       if (res && res.ok) {
         state.personal.calendars = res.calendars;
         state.personal.events = res.events;
@@ -607,16 +651,129 @@ function applyAuthModeUi(mode) {
   if (gasPanel) gasPanel.hidden = isGoogle;
 }
 
-function refreshSettingsGoogleStatus() {
-  const statusEl = document.getElementById('cfgGoogleStatus');
-  const outBtn = document.getElementById('cfgGoogleSignOutBtn');
-  const session = getGoogleSession();
-  if (statusEl) {
-    statusEl.textContent = session
-      ? `已登入：${session.email || 'Google 帳號'}`
-      : '尚未登入';
+function applyAccountMetaToPersonalState(email, { label, colorKey }) {
+  if (!state.personal || state.personal.isDemo) return;
+  if (Array.isArray(state.personal.calendars)) {
+    state.personal.calendars = state.personal.calendars.map((c) =>
+      c.accountEmail === email
+        ? { ...c, ...(label !== undefined ? { accountLabel: label } : {}), ...(colorKey !== undefined ? { accountColorKey: colorKey } : {}) }
+        : c
+    );
   }
-  if (outBtn) outBtn.hidden = !session;
+  if (Array.isArray(state.personal.events)) {
+    state.personal.events = state.personal.events.map((ev) =>
+      ev.accountEmail === email
+        ? { ...ev, ...(label !== undefined ? { accountLabel: label } : {}), ...(colorKey !== undefined ? { accountColorKey: colorKey } : {}) }
+        : ev
+    );
+  }
+  saveSwrCache('personal', state.personal);
+  renderAll();
+}
+
+function refreshSettingsGoogleStatus() {
+  const listEl = document.getElementById('cfgGoogleAccountList');
+  if (!listEl) return;
+  const accounts = getGoogleAccounts();
+  if (!accounts.length) {
+    listEl.innerHTML = '<div class="auth-status-text">尚未登入任何 Google 帳號，請點擊右上方「+ 新增 Google 帳號」。</div>';
+    return;
+  }
+
+  listEl.innerHTML = accounts.map((acc) => {
+    const valid = isAccountSessionValid(acc);
+    const swatches = ACCOUNT_COLOR_KEYS.map((k) => `
+      <button type="button" class="acct-swatch-btn ${acc.colorKey === k ? 'is-selected' : ''}" data-acct-color="${k}" data-acct-email="${escapeHtml(acc.email)}" aria-label="色系 ${k}" style="background-color: var(--acct-${k}-bar)"></button>
+    `).join('');
+
+    return `
+      <div class="acct-row" data-acct-row="${escapeHtml(acc.email)}">
+        <div class="acct-row-top">
+          <div class="acct-identity">
+            <input type="text" class="input-field acct-label-input" data-acct-label="${escapeHtml(acc.email)}" value="${escapeHtml(acc.label || '')}" placeholder="帳號別名" aria-label="帳號別名" />
+            <span class="acct-email">${escapeHtml(acc.email)}</span>
+            ${acc.isPrimary ? '<span class="status-pill is-active">主帳號</span>' : ''}
+            ${!valid ? '<span class="status-pill">已過期</span>' : ''}
+          </div>
+          <div class="btn-group">
+            ${!acc.isPrimary ? `<button type="button" class="btn btn-sm" data-acct-primary="${escapeHtml(acc.email)}">設為主帳號</button>` : ''}
+            ${!valid ? `<button type="button" class="btn btn-sm btn-primary" data-acct-reauth="${escapeHtml(acc.email)}">重新登入</button>` : ''}
+            <button type="button" class="btn btn-sm" data-acct-remove="${escapeHtml(acc.email)}">移除</button>
+          </div>
+        </div>
+        <div class="acct-swatches" role="group" aria-label="帳號顏色">${swatches}</div>
+      </div>
+    `;
+  }).join('');
+
+  listEl.querySelectorAll('[data-acct-label]').forEach((inp) => {
+    inp.addEventListener('change', () => {
+      const email = inp.dataset.acctLabel;
+      const label = inp.value.trim() || email.split('@')[0];
+      updateGoogleAccountMeta(email, { label });
+      applyAccountMetaToPersonalState(email, { label });
+      updateGoogleAuthUi(false);
+    });
+  });
+
+  listEl.querySelectorAll('[data-acct-color]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const email = btn.dataset.acctEmail;
+      const colorKey = btn.dataset.acctColor;
+      updateGoogleAccountMeta(email, { colorKey });
+      applyAccountMetaToPersonalState(email, { colorKey });
+      refreshSettingsGoogleStatus();
+    });
+  });
+
+  listEl.querySelectorAll('[data-acct-primary]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const email = btn.dataset.acctPrimary;
+      setPrimaryGoogleAccount(email);
+      refreshSettingsGoogleStatus();
+      updateGoogleAuthUi(false);
+      await syncPersonalAll();
+      showToast('已切換主帳號並同步');
+    });
+  });
+
+  listEl.querySelectorAll('[data-acct-reauth]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const email = btn.dataset.acctReauth;
+      const clientId = (document.getElementById('cfgGoogleClientId')?.value || state.config.googleClientId || '').trim();
+      const targetAcc = getGoogleAccounts().find((a) => a.email === email);
+      try {
+        await signInGoogleAccount(clientId, {
+          silent: false,
+          loginHint: email,
+          isPrimary: Boolean(targetAcc && targetAcc.isPrimary)
+        });
+        refreshSettingsGoogleStatus();
+        updateGoogleAuthUi(false);
+        await syncPersonalAll();
+        showToast(`已重新登入 ${email}`);
+      } catch (err) {
+        showToast(`重新登入失敗：${err.message}`, 'error');
+      }
+    });
+  });
+
+  listEl.querySelectorAll('[data-acct-remove]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const email = btn.dataset.acctRemove;
+      removeGoogleAccount(email);
+      refreshSettingsGoogleStatus();
+      updateGoogleAuthUi(false);
+      if (getGoogleAccounts().length) {
+        await syncPersonalAll();
+      } else {
+        state.personal = getDemoPersonalData();
+        saveSwrCache('personal', state.personal);
+        renderAll();
+      }
+      showToast(`已移除 ${email}`);
+    });
+  });
 }
 
 function populateSettingsForm() {
@@ -779,7 +936,7 @@ document.querySelectorAll('[data-auth-mode]').forEach((btn) => {
   });
 });
 
-async function handleInteractiveGoogleSignIn() {
+async function handleInteractiveGoogleSignIn(forceSelect = false) {
   const clientId = (document.getElementById('cfgGoogleClientId')?.value || state.config.googleClientId || '').trim();
   if (!clientId) {
     actions.openSettings();
@@ -789,8 +946,15 @@ async function handleInteractiveGoogleSignIn() {
   state.config.googleClientId = clientId;
   state.config.personalAuthMode = 'google';
   saveConfig(state.config);
+  const existing = getGoogleAccounts();
+  const firstExpired = existing.find((a) => !isAccountSessionValid(a));
   try {
-    await signInWithGoogle(clientId, { silent: false });
+    await signInGoogleAccount(clientId, {
+      silent: false,
+      forceSelect: forceSelect || existing.length === 0,
+      loginHint: !forceSelect && firstExpired ? firstExpired.email : '',
+      isPrimary: existing.length === 0 || Boolean(!forceSelect && firstExpired && firstExpired.isPrimary)
+    });
     refreshSettingsGoogleStatus();
     updateGoogleAuthUi(false);
     await syncPersonalAll();
@@ -800,14 +964,8 @@ async function handleInteractiveGoogleSignIn() {
   }
 }
 
-googleAuthBtn?.addEventListener('click', handleInteractiveGoogleSignIn);
-document.getElementById('cfgGoogleSignInBtn')?.addEventListener('click', handleInteractiveGoogleSignIn);
-document.getElementById('cfgGoogleSignOutBtn')?.addEventListener('click', () => {
-  signOutGoogle();
-  refreshSettingsGoogleStatus();
-  updateGoogleAuthUi(false);
-  showToast('已登出 Google 帳號');
-});
+googleAuthBtn?.addEventListener('click', () => handleInteractiveGoogleSignIn(false));
+document.getElementById('cfgAddGoogleAccountBtn')?.addEventListener('click', () => handleInteractiveGoogleSignIn(true));
 
 document.getElementById('settingsForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();

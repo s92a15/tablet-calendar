@@ -98,7 +98,65 @@
   --shadow-lift: 0 8px 20px -6px oklch(20% 0.01 35 / 0.12);
   --shadow-dialog: 0 20px 48px -12px oklch(15% 0.01 35 / 0.28);
 
-  /* Motion */
+  4.5
+:
+1
+≥4.5:1 contrast between --acct-N-ink and --acct-N-bg.
+
+  /* Account Palettes */
+  /* Supporting semantic tokens for multi-account UI (keep if not already defined) */
+  --acct-surface: oklch(0.99 0.004 250);
+  --acct-surface-subtle: oklch(0.965 0.006 250);
+  --acct-border-subtle: oklch(0.88 0.01 250);
+  --acct-text-primary: oklch(0.24 0.015 250);
+  --acct-text-muted: oklch(0.48 0.015 250);
+  --acct-ring-offset: oklch(0.99 0.004 250);
+  --acct-focus-ring: oklch(0.55 0.16 245);
+  --acct-status-ok-bg: oklch(0.94 0.04 152);
+  --acct-status-ok-ink: oklch(0.31 0.095 152);
+  --acct-status-warn-bg: oklch(0.95 0.045 75);
+  --acct-status-warn-ink: oklch(0.34 0.095 75);
+  --acct-danger-bg: oklch(0.95 0.035 25);
+  --acct-danger-ink: oklch(0.38 0.14 25);
+  --acct-danger-border: oklch(0.82 0.08 25);
+
+  /* Account Palette 1: Coral (hue ~29) */
+  --acct-1-bg: oklch(0.95 0.032 29);
+  --acct-1-bar: oklch(0.60 0.165 29);
+  --acct-1-ink: oklch(0.32 0.105 29);
+  --acct-1-border: oklch(0.84 0.068 29);
+
+  /* Account Palette 2: Lake Blue (hue ~245) */
+  --acct-2-bg: oklch(0.95 0.028 245);
+  --acct-2-bar: oklch(0.56 0.165 245);
+  --acct-2-ink: oklch(0.30 0.105 245);
+  --acct-2-border: oklch(0.84 0.064 245);
+
+  /* Account Palette 3: Sage Green (hue ~152) */
+  --acct-3-bg: oklch(0.95 0.028 152);
+  --acct-3-bar: oklch(0.55 0.135 152);
+  --acct-3-ink: oklch(0.30 0.090 152);
+  --acct-3-border: oklch(0.84 0.060 152);
+
+  /* Account Palette 4: Ochre Amber (hue ~75) */
+  --acct-4-bg: oklch(0.955 0.036 75);
+  --acct-4-bar: oklch(0.64 0.150 75);
+  --acct-4-ink: oklch(0.33 0.095 75);
+  --acct-4-border: oklch(0.85 0.075 75);
+
+  /* Account Palette 5: Plum (hue ~315) */
+  --acct-5-bg: oklch(0.95 0.030 315);
+  --acct-5-bar: oklch(0.54 0.165 315);
+  --acct-5-ink: oklch(0.31 0.105 315);
+  --acct-5-border: oklch(0.84 0.066 315);
+
+  /* Account Palette 6: Teal (hue ~195) */
+  --acct-6-bg: oklch(0.95 0.026 195);
+  --acct-6-bar: oklch(0.54 0.125 195);
+  --acct-6-ink: oklch(0.30 0.085 195);
+  --acct-6-border: oklch(0.84 0.056 195);
+
+/* Motion */
   --dur-micro: 140ms;
   --dur-short: 240ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
