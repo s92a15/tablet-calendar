@@ -1,7 +1,7 @@
 /**
  * Page 2: Google 日曆（月檢視 + 週檢視 + 多日曆篩選） (js/views/calendar.js)
  */
-import { formatYmd, getMondayOfWeek } from '../timetable-engine.js';
+import { formatYmd, getMondayOfWeek, getWeekdayName } from '../timetable-engine.js';
 import { ICONS, escapeHtml } from '../ui-helpers.js';
 
 export function renderCalendarView(container, state, actions) {
@@ -15,7 +15,9 @@ export function renderCalendarView(container, state, actions) {
 
   const titleLabel = viewMode === 'month'
     ? `${cursor.getFullYear()} 年 ${cursor.getMonth() + 1} 月`
-    : formatWeekRangeLabel(getMondayOfWeek(cursor));
+    : viewMode === 'week'
+      ? formatWeekRangeLabel(getMondayOfWeek(cursor))
+      : `${cursor.getFullYear()} 年 ${cursor.getMonth() + 1} 月 ${cursor.getDate()} 日 ${getWeekdayName(cursor)}`;
 
   container.innerHTML = `
     <div class="cal-shell">
@@ -44,6 +46,7 @@ export function renderCalendarView(container, state, actions) {
           <div class="segmented" role="group" aria-label="檢視切換">
             <button type="button" class="seg-btn ${viewMode === 'month' ? 'is-active' : ''}" data-cal-mode="month">月</button>
             <button type="button" class="seg-btn ${viewMode === 'week' ? 'is-active' : ''}" data-cal-mode="week">週</button>
+            <button type="button" class="seg-btn ${viewMode === 'day' ? 'is-active' : ''}" data-cal-mode="day">日</button>
           </div>
         </div>
       </header>
@@ -51,7 +54,9 @@ export function renderCalendarView(container, state, actions) {
       <div class="cal-body">
         ${viewMode === 'month'
           ? renderMonthLayout(cursor, todayYmd, selectedYmd, visibleEvents)
-          : renderWeekLayout(cursor, todayYmd, visibleEvents, state.now || new Date())}
+          : viewMode === 'week'
+            ? renderWeekLayout(cursor, todayYmd, visibleEvents)
+            : renderDayLayout(cursor, visibleEvents, state.now || new Date())}
       </div>
     </div>
   `;
@@ -166,6 +171,59 @@ function renderWeekLayout(cursor, todayYmd, events) {
     `);
   }
   return `<div class="week-grid-7">${days.join('')}</div>`;
+}
+
+function renderDayLayout(cursor, events, nowDate) {
+  const ymd = formatYmd(cursor);
+  const dayEvents = getEventsForDay(events, ymd);
+  const allDay = dayEvents.filter((e) => e.isAllDay);
+  const timed = dayEvents.filter((e) => !e.isAllDay);
+  const nowMs = nowDate.getTime();
+
+  return `
+    <div class="card day-view-wrap">
+      ${allDay.length ? `
+        <div class="day-allday-bar">
+          <span class="day-allday-label">全天</span>
+          <div class="day-allday-list">
+            ${allDay.map((ev) => `
+              <button type="button" class="day-allday-pill" data-event-id="${escapeHtml(ev.id)}" style="border-left-color: ${escapeHtml(ev.calendarColor || 'var(--color-accent)')}">
+                ${escapeHtml(ev.title)}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="day-timeline">
+        ${timed.length
+          ? timed.map((ev) => {
+              const sMs = new Date(ev.start).getTime();
+              const eMs = new Date(ev.end).getTime();
+              const isNow = nowMs >= sMs && nowMs < eMs;
+              const isSoon = !isNow && nowMs >= sMs - 10 * 60 * 1000 && nowMs < sMs;
+              const badge = isNow
+                ? `進行中 · 剩 ${Math.max(1, Math.ceil((eMs - nowMs) / 60000))} 分鐘`
+                : isSoon
+                  ? `${Math.max(1, Math.ceil((sMs - nowMs) / 60000))} 分鐘後開始`
+                  : '';
+              return `
+                <button type="button" class="day-event-card ${isNow ? 'is-now' : ''} ${isSoon ? 'is-soon' : ''}" data-event-id="${escapeHtml(ev.id)}" style="border-left-color: ${escapeHtml(ev.calendarColor || 'var(--color-accent)')}">
+                  <div class="day-ev-top">
+                    <span class="day-ev-time tabular">${escapeHtml(formatHm(ev.start))} – ${escapeHtml(formatHm(ev.end))}</span>
+                    <span class="day-ev-cal">${escapeHtml(ev.calendarName || '')}</span>
+                    ${badge ? `<span class="status-pill is-active">${escapeHtml(badge)}</span>` : ''}
+                  </div>
+                  <div class="day-ev-title">${escapeHtml(ev.title)}</div>
+                  ${ev.location ? `<div class="day-ev-meta">${ICONS.mapPin} ${escapeHtml(ev.location)}</div>` : ''}
+                  ${ev.description ? `<div class="day-ev-desc">${escapeHtml(ev.description)}</div>` : ''}
+                </button>
+              `;
+            }).join('')
+          : `<div class="empty-state">${allDay.length ? '今日無其他時段行程' : '當日無排定行程'}</div>`}
+      </div>
+    </div>
+  `;
 }
 
 function getEventsForDay(events, ymd) {

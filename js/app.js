@@ -19,6 +19,7 @@ import {
   signInWithGoogle,
   signOutGoogle
 } from './google-auth.js';
+import { computeAutoFocusTarget } from './auto-focus.js';
 import {
   buildSetupHashUrl,
   consumeSetupHash,
@@ -76,6 +77,7 @@ const pages = Array.from(document.querySelectorAll('.snap-page'));
 const navTabs = Array.from(document.querySelectorAll('[data-nav-page]'));
 const syncDot = document.getElementById('syncStatusText');
 const googleAuthBtn = document.getElementById('googleAuthBtn');
+const autoFocusBtn = document.getElementById('autoFocusBtn');
 const wakeBtn = document.getElementById('wakeLockBtn');
 const fsBtn = document.getElementById('fullscreenBtn');
 const exitKioskBtn = document.getElementById('exitKioskBtn');
@@ -145,6 +147,58 @@ function updateGoogleAuthUi(expired = false) {
   } else {
     googleAuthBtn.textContent = '登入 Google';
     googleAuthBtn.classList.remove('is-expired');
+  }
+}
+
+const MANUAL_HOLD_MS = 5 * 60 * 1000;
+let manualHoldUntil = 0;
+let ignoreSnapUntil = 0;
+
+function pauseAutoFocusTemporarily() {
+  manualHoldUntil = Date.now() + MANUAL_HOLD_MS;
+}
+
+function updateAutoFocusBtnUi() {
+  if (!autoFocusBtn) return;
+  const on = Boolean(state.config.autoFocusEnabled);
+  autoFocusBtn.classList.toggle('is-active', on);
+  autoFocusBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+
+function runAutoFocusCheck(force = false) {
+  if (!state.config.autoFocusEnabled) return;
+  if (!force && Date.now() < manualHoldUntil) return;
+
+  const target = computeAutoFocusTarget(
+    state.now,
+    state.config.selectedTeacher,
+    state.timetable,
+    state.personal.events,
+    state.config.hiddenCalendarIds
+  );
+
+  let needsRender = false;
+  if (target.page === 1) {
+    const todayYmd = formatYmd(state.now);
+    if (state.ui.calendarMode !== 'day' || formatYmd(state.ui.calendarCursor) !== todayYmd) {
+      state.ui.calendarMode = 'day';
+      state.ui.calendarCursor = new Date(state.now);
+      state.ui.calendarSelectedYmd = todayYmd;
+      needsRender = true;
+    }
+  } else if (target.page === 2) {
+    const thisMon = getMondayOfWeek(state.now);
+    if (formatYmd(state.ui.timetableMonday) !== formatYmd(thisMon)) {
+      state.ui.timetableMonday = thisMon;
+      needsRender = true;
+    }
+  }
+
+  if (needsRender) renderAll();
+
+  if (state.ui.activePage !== target.page) {
+    ignoreSnapUntil = Date.now() + 900;
+    actions.goToPage(target.page);
   }
 }
 
@@ -229,15 +283,19 @@ const actions = {
     detailDialog.showModal();
   },
   setCalendarMode(mode) {
+    pauseAutoFocusTemporarily();
     state.ui.calendarMode = mode;
     renderAll();
   },
   shiftCalendar(delta) {
+    pauseAutoFocusTemporarily();
     const cur = new Date(state.ui.calendarCursor);
     if (state.ui.calendarMode === 'month') {
       cur.setMonth(cur.getMonth() + delta);
-    } else {
+    } else if (state.ui.calendarMode === 'week') {
       cur.setDate(cur.getDate() + delta * 7);
+    } else {
+      cur.setDate(cur.getDate() + delta);
     }
     state.ui.calendarCursor = cur;
     renderAll();
@@ -424,6 +482,7 @@ async function syncSchoolTimetable(force = false) {
       state.ui.lastSyncAt = new Date();
       setSyncText(`已同步 ${formatHm(new Date().toISOString())}`);
       renderAll();
+      runAutoFocusCheck();
     }
   } catch (err) {
     setSyncText('課表同步異常');
@@ -460,6 +519,7 @@ async function syncPersonalAll() {
         setSyncText(`已同步 ${formatHm(new Date().toISOString())}`);
         updateGoogleAuthUi(false);
         renderAll();
+        runAutoFocusCheck();
       }
     } catch (err) {
       if (err && err.code === 'AUTH_EXPIRED') {
@@ -486,6 +546,7 @@ async function syncPersonalAll() {
       state.ui.lastSyncAt = new Date();
       setSyncText(`已同步 ${formatHm(new Date().toISOString())}`);
       renderAll();
+      runAutoFocusCheck();
     }
   } catch {
     setSyncText('個人資料同步異常');
@@ -559,6 +620,7 @@ function populateSettingsForm() {
   document.getElementById('cfgGoogleClientId').value = state.config.googleClientId || '';
   document.getElementById('cfgPersonalUrl').value = state.config.personalUrl || '';
   document.getElementById('cfgPersonalToken').value = state.config.personalToken || '';
+  document.getElementById('cfgAutoFocus').checked = Boolean(state.config.autoFocusEnabled);
   document.getElementById('cfgNightDim').checked = Boolean(state.config.nightDimEnabled);
   applyAuthModeUi(state.config.personalAuthMode || 'google');
   refreshSettingsGoogleStatus();
@@ -578,12 +640,29 @@ function formatHm(isoStr) {
 // 綁定頂部導覽與對話框
 navTabs.forEach((tab) => {
   tab.addEventListener('click', () => {
+    pauseAutoFocusTemporarily();
     actions.goToPage(parseInt(tab.dataset.navPage, 10));
   });
 });
 
 bindHorizontalSnapSync(scroller, pages, (idx) => {
+  if (Date.now() > ignoreSnapUntil && idx !== state.ui.activePage) {
+    pauseAutoFocusTemporarily();
+  }
   setActiveTab(idx);
+});
+
+autoFocusBtn?.addEventListener('click', () => {
+  state.config.autoFocusEnabled = !state.config.autoFocusEnabled;
+  saveConfig(state.config);
+  updateAutoFocusBtnUi();
+  if (state.config.autoFocusEnabled) {
+    manualHoldUntil = 0;
+    runAutoFocusCheck(true);
+    showToast('已開啟智慧自動切頁');
+  } else {
+    showToast('已暫停智慧自動切頁');
+  }
 });
 
 wakeBtn?.addEventListener('click', () => wakeLock.toggle());
@@ -699,8 +778,10 @@ document.getElementById('settingsForm')?.addEventListener('submit', async (e) =>
   state.config.personalUrl = document.getElementById('cfgPersonalUrl').value.trim();
   state.config.personalToken = document.getElementById('cfgPersonalToken').value.trim();
   state.config.selectedTeacher = document.getElementById('cfgTeacherSelect').value.trim();
+  state.config.autoFocusEnabled = document.getElementById('cfgAutoFocus').checked;
   state.config.nightDimEnabled = document.getElementById('cfgNightDim').checked;
   saveConfig(state.config);
+  updateAutoFocusBtnUi();
   updateGoogleAuthUi(false);
   settingsDialog.close();
   setSyncText('連線測試中…');
@@ -776,6 +857,7 @@ document.getElementById('taskEditForm')?.addEventListener('submit', async (e) =>
 });
 
 // 啟動渲染與計時器
+updateAutoFocusBtnUi();
 updateGoogleAuthUi(false);
 renderAll();
 syncSchoolTimetable(false);
@@ -792,6 +874,7 @@ setInterval(() => {
   }
   if (state.now.getSeconds() === 0) {
     renderAll();
+    runAutoFocusCheck();
   }
 }, 1000);
 
