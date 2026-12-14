@@ -46,7 +46,7 @@ export function renderTodayView(container, state, actions) {
             <h2 class="panel-title">今日行程${state.personal.isDemo ? '（預覽）' : ''}</h2>
             <div class="btn-group">
               ${state.personal.isDemo ? '<button type="button" class="btn btn-sm btn-primary" data-action="google-signin">登入 Google</button>' : ''}
-              <button type="button" class="text-btn" data-go-page="1">完整日曆 ${ICONS.chevronRight}</button>
+              <button type="button" class="text-btn" data-go-page="2">完整日曆 ${ICONS.chevronRight}</button>
             </div>
           </header>
           <div class="panel-body">

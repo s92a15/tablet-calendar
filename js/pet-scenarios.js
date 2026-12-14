@@ -321,7 +321,7 @@ export function computeScenarioWeights(ctx = {}, recentIds = []) {
         weight *= 0.5;
       }
     }
-    if (safeCtx.activePage === 0 && def.id === 'clock_watcher') {
+    if (safeCtx.activePage === 1 && def.id === 'clock_watcher') {
       weight *= 4.5;
     }
     if (safeCtx.hasLedges === false && def.id === 'yarn_ledge_drop') {

@@ -30,6 +30,7 @@ const GIF_SPRITES = new Set([
   'catnip',
   'glass_walk',
   'glass_tap',
+  'glass_walk_back',
 ]);
 
 const SPRITE_NAMES = [
@@ -47,11 +48,33 @@ const SPRITE_NAMES = [
   'catnip',
   'glass_walk',
   'glass_tap',
+  'glass_walk_back',
   'jump_up',
   'fall_down',
   'pounce_bat',
   'yarn_ball',
 ];
+
+const SPRITE_VISUAL_SCALE = {
+  idle_sit: 1.0,
+  doze_nod: 1.0,
+  sleep_curl: 1.0,
+  groom_lick: 1.04,
+  walk: 1.10,
+  jump_up: 0.86,
+  fall_down: 0.86,
+  pounce_bat: 0.84,
+  eat: 1.12,
+  drink: 1.12,
+  plush: 1.10,
+  catnip: 1.22,
+  box: 1.28,
+  wand: 1.34,
+  wheel: 1.48,
+  glass_walk: 1.0,
+  glass_tap: 1.0,
+  glass_walk_back: 1.0,
+};
 
 const DEFAULT_DURATIONS = {
   ledge_tour: 8.5,
@@ -1589,7 +1612,7 @@ export function createPetOverlay({
       if (scenario.stage === "approach") {
         if (stepNavigation(dt)) return;
         body.fourthWall = true;
-        body.isScene = true;
+        body.isScene = false;
         data.tapTotal = randRange(12, 22);
         data.pawTimer = 2.5;
         scenario.stage = "walk_closer";
@@ -1615,15 +1638,28 @@ export function createPetOverlay({
           spawnPawprint(body.x + (Math.random() > 0.5 ? -26 : 26), body.y - 105);
         }
         if (scenario.phaseTime >= data.tapTotal) {
+          scenario.stage = "turn_away";
+          scenario.phaseTime = 0;
+        }
+        return;
+      }
+      if (scenario.stage === "turn_away") {
+        body.scale = 1.45;
+        body.fourthWall = false;
+        body.facing = 1;
+        setSprite("walk");
+        if (scenario.phaseTime >= 0.22) {
+          body.fourthWall = true;
           scenario.stage = "walk_back";
           scenario.phaseTime = 0;
         }
         return;
       }
       if (scenario.stage === "walk_back") {
-        const t = Math.min(1, scenario.phaseTime / 1.8);
+        const t = Math.min(1, scenario.phaseTime / 2.0);
+        body.fourthWall = true;
         body.scale = 1.45 - t * 0.45;
-        setSprite("glass_walk");
+        setSprite("glass_walk_back");
         if (t >= 1) {
           body.scale = 1;
           body.fourthWall = false;
@@ -1639,15 +1675,13 @@ export function createPetOverlay({
   }
 
   function renderActor() {
-    const w = body.isScene ? SCENE_WIDTH : PET_WIDTH;
-    const h = body.isScene ? SCENE_HEIGHT : PET_HEIGHT;
-    const tx = body.x - w / 2;
-    const ty = body.y - h + body.offsetY;
-    const sx = (body.scale * (body.squashX || 1)).toFixed(3);
-    const sy = (body.scale * (body.squashY || 1)).toFixed(3);
+    const tx = body.x - PET_WIDTH / 2;
+    const ty = body.y - PET_HEIGHT + body.offsetY;
+    const visScale = SPRITE_VISUAL_SCALE[currentSpriteName] || 1;
+    const sx = (body.scale * visScale * (body.squashX || 1)).toFixed(3);
+    const sy = (body.scale * visScale * (body.squashY || 1)).toFixed(3);
     const rot = (body.tiltDeg || 0).toFixed(1);
     actorEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sx}, ${sy}) rotate(${rot}deg)`;
-    actorEl.classList.toggle('is-scene', Boolean(body.isScene));
     actorEl.classList.toggle('is-flipped', body.facing > 0 && !body.fourthWall);
     actorEl.classList.toggle('is-bobbing', Boolean(body.bobbing) && !reducedMotion);
     actorEl.classList.toggle('is-fourth-wall', Boolean(body.fourthWall));

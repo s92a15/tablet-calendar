@@ -60,7 +60,7 @@ const state = {
   timetable: null,
   personal: getDemoPersonalData(),
   ui: {
-    activePage: 0,
+    activePage: 1,
     calendarMode: 'week',
     calendarCursor: new Date(),
     calendarSelectedYmd: formatYmd(new Date()),
@@ -198,7 +198,7 @@ function runAutoFocusCheck(force = false) {
   );
 
   let needsRender = false;
-  if (target.page === 1) {
+  if (target.page === 2) {
     const todayYmd = formatYmd(state.now);
     if (state.ui.calendarMode !== 'day' || formatYmd(state.ui.calendarCursor) !== todayYmd) {
       state.ui.calendarMode = 'day';
@@ -206,7 +206,7 @@ function runAutoFocusCheck(force = false) {
       state.ui.calendarSelectedYmd = todayYmd;
       needsRender = true;
     }
-  } else if (target.page === 2) {
+  } else if (target.page === 0) {
     const thisMon = getMondayOfWeek(state.now);
     if (formatYmd(state.ui.timetableMonday) !== formatYmd(thisMon)) {
       state.ui.timetableMonday = thisMon;
@@ -223,10 +223,14 @@ function runAutoFocusCheck(force = false) {
 }
 
 const actions = {
-  goToPage(idx) {
+  goToPage(idx, instant = false) {
     const target = pages[idx];
     if (!target) return;
-    target.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+    if (instant) {
+      scroller.scrollLeft = target.offsetLeft;
+    } else {
+      target.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+    }
     setActiveTab(idx);
   },
   openSettings() {
@@ -1091,7 +1095,7 @@ document.getElementById('taskEditForm')?.addEventListener('submit', async (e) =>
 
 // 啟動渲染與計時器
 const petOverlay = createPetOverlay({
-  getActivePageEl: () => pages[state.ui.activePage] || pages[0],
+  getActivePageEl: () => pages[state.ui.activePage] || pages[1],
   getContext: () => ({
     activePage: state.ui.activePage,
     hasUrgentEvent: false,
@@ -1121,6 +1125,8 @@ updatePetBtnUi();
 updateAutoFocusBtnUi();
 updateGoogleAuthUi(false);
 renderAll();
+ignoreSnapUntil = Date.now() + 600;
+actions.goToPage(1, true);
 syncSchoolTimetable(false);
 syncPersonalAll();
 

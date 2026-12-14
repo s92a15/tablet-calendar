@@ -106,7 +106,7 @@ test('computeAutoFocusTarget ignores secondary-account timed events and triggers
     }
   ];
   const idleRes = computeAutoFocusTarget(now, '', null, secondaryOnly, []);
-  assert.equal(idleRes.page, 0);
+  assert.equal(idleRes.page, 1);
   assert.equal(idleRes.reason, 'idle');
 
   const withPrimary = [
@@ -122,7 +122,7 @@ test('computeAutoFocusTarget ignores secondary-account timed events and triggers
     }
   ];
   const activeRes = computeAutoFocusTarget(now, '', null, withPrimary, []);
-  assert.equal(activeRes.page, 1);
+  assert.equal(activeRes.page, 2);
   assert.equal(activeRes.calendarMode, 'day');
   assert.equal(activeRes.detail?.event?.id, 'pri-ev');
 });

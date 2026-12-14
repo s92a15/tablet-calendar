@@ -28,11 +28,6 @@
   will-change: transform;
 }
 
-.pet-actor.is-scene {
-  width: 162px;
-  height: 162px;
-}
-
 .pet-actor.is-fourth-wall {
   z-index: 6;
 }

@@ -278,19 +278,19 @@ test('pickNextScenario enforces anti-repetition, toy diversity, and context boos
     `expected broad toy/prop diversity (>= 7 of 8), saw only ${seenProps.size}: ${[...seenProps].join(', ')}`
   );
 
-  // 3. Context boosts: urgent event, rest time, and activePage === 0.
+  // 3. Context boosts: urgent event, rest time, and activePage === 1.
   let urgentHits = 0;
   let restHits = 0;
   let clockHits = 0;
   for (let i = 0; i < trials; i += 1) {
     if (pickNextScenario({ hasUrgentEvent: true }, []).id === 'event_nudger') urgentHits += 1;
     if (pickNextScenario({ isRestTime: true }, []).id === 'power_nap') restHits += 1;
-    if (pickNextScenario({ activePage: 0 }, []).id === 'clock_watcher') clockHits += 1;
+    if (pickNextScenario({ activePage: 1 }, []).id === 'clock_watcher') clockHits += 1;
   }
 
   assert.ok(urgentHits > 60, `expected event_nudger boost under hasUrgentEvent, got ${urgentHits}/${trials}`);
   assert.ok(restHits > 55, `expected power_nap boost under isRestTime, got ${restHits}/${trials}`);
-  assert.ok(clockHits > 45, `expected clock_watcher boost under activePage=0, got ${clockHits}/${trials}`);
+  assert.ok(clockHits > 45, `expected clock_watcher boost under activePage=1, got ${clockHits}/${trials}`);
 });
 
 test('pet-overlay SPRITE_NAMES exist on disk and all SCENARIO_DEFS + happy_hop are handled', () => {
@@ -298,7 +298,7 @@ test('pet-overlay SPRITE_NAMES exist on disk and all SCENARIO_DEFS + happy_hop a
   const gifMatch = overlaySrc.match(/const GIF_SPRITES = new Set\(\[([\s\S]*?)\]\);/);
   assert.ok(gifMatch, 'GIF_SPRITES set should exist in js/pet-overlay.js');
   const gifNames = [...gifMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  assert.equal(gifNames.length, 14);
+  assert.equal(gifNames.length, 15);
   for (const g of gifNames) {
     const p = path.resolve('assets/pet/gifs', `${g}.gif`);
     assert.ok(fs.existsSync(p), `missing gif asset: assets/pet/gifs/${g}.gif`);
@@ -310,7 +310,7 @@ test('pet-overlay SPRITE_NAMES exist on disk and all SCENARIO_DEFS + happy_hop a
   const match = overlaySrc.match(/const SPRITE_NAMES = \[([\s\S]*?)\];/);
   assert.ok(match, 'SPRITE_NAMES array should exist in js/pet-overlay.js');
   const names = [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  assert.equal(names.length, 18);
+  assert.equal(names.length, 19);
   for (const name of names) {
     if (!gifNames.includes(name)) {
       assert.ok(
