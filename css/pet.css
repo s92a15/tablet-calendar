@@ -16,43 +16,6 @@
   visibility: hidden;
 }
 
-.pet-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  pointer-events: none;
-}
-
-.pet-hitbox {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 124px;
-  height: 124px;
-  padding: 0;
-  margin: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  appearance: none;
-  pointer-events: auto;
-  touch-action: none;
-  cursor: grab;
-  -webkit-tap-highlight-color: transparent;
-  will-change: transform;
-}
-
-.pet-hitbox.is-dragging {
-  cursor: grabbing;
-}
-
-.pet-hitbox:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
 .pet-actor {
   position: absolute;
   left: 0;
@@ -81,10 +44,15 @@
   color: var(--color-ink);
   appearance: none;
   pointer-events: auto;
-  cursor: pointer;
+  touch-action: none;
+  cursor: grab;
   transform-origin: center bottom;
   transition: transform 0.16s ease, opacity 0.16s ease;
   -webkit-tap-highlight-color: transparent;
+}
+
+.pet-actor.is-dragging .pet-sprite-btn {
+  cursor: grabbing;
 }
 
 .pet-sprite-btn:hover {

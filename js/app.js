@@ -226,17 +226,22 @@ function runAutoFocusCheck(force = false) {
   }
 }
 
+let snapRestoreRaf = 0;
+
 const actions = {
   goToPage(idx, instant = false) {
     const target = pages[idx];
     if (!target) return;
     if (instant) {
-      const prevSnap = scroller.style.scrollSnapType;
+      if (snapRestoreRaf) cancelAnimationFrame(snapRestoreRaf);
       scroller.style.scrollSnapType = 'none';
+      scroller.style.scrollBehavior = 'auto';
       scroller.scrollLeft = target.offsetLeft;
-      requestAnimationFrame(() => {
+      snapRestoreRaf = requestAnimationFrame(() => {
         scroller.scrollLeft = target.offsetLeft;
-        scroller.style.scrollSnapType = prevSnap;
+        scroller.style.removeProperty('scroll-snap-type');
+        scroller.style.removeProperty('scroll-behavior');
+        snapRestoreRaf = 0;
       });
     } else {
       target.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
