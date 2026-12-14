@@ -227,7 +227,13 @@ const actions = {
     const target = pages[idx];
     if (!target) return;
     if (instant) {
+      const prevSnap = scroller.style.scrollSnapType;
+      scroller.style.scrollSnapType = 'none';
       scroller.scrollLeft = target.offsetLeft;
+      requestAnimationFrame(() => {
+        scroller.scrollLeft = target.offsetLeft;
+        scroller.style.scrollSnapType = prevSnap;
+      });
     } else {
       target.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
     }

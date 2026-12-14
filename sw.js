@@ -1,12 +1,12 @@
-const CACHE_NAME = 'tablet-cal-shell-v23';
+const CACHE_NAME = 'tablet-cal-shell-v24';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/tokens.css?v=23',
-  './css/app.css?v=23',
-  './css/pet.css?v=23',
-  './js/app.js?v=23',
+  './css/tokens.css?v=24',
+  './css/app.css?v=24',
+  './css/pet.css?v=24',
+  './js/app.js?v=24',
   './js/auto-fit.js',
   './js/auto-focus.js',
   './js/api.js',
