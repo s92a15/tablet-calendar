@@ -1184,9 +1184,10 @@ setInterval(() => syncSchoolTimetable(false), 90 * 1000);
 setInterval(() => syncPersonalAll(), 5 * 60 * 1000);
 
 if ('serviceWorker' in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
   let swRefreshing = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (swRefreshing) return;
+    if (!hadController || swRefreshing) return;
     swRefreshing = true;
     window.location.reload();
   });
