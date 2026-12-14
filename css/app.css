@@ -338,6 +338,15 @@
   color: var(--color-ink);
 }
 
+.clock-ampm {
+  font-family: var(--font-body);
+  font-size: 0.34em;
+  font-weight: 600;
+  color: var(--color-muted);
+  margin-right: var(--space-xs);
+  letter-spacing: 0;
+}
+
 .clock-sec {
   font-size: 0.45em;
   color: var(--color-muted);
@@ -363,6 +372,10 @@
 .live-card.is-live {
   border-color: var(--color-accent-border);
   background-color: var(--color-cotton);
+}
+
+.live-card.is-upcoming {
+  border-color: var(--color-accent-border);
 }
 
 .live-status-row {
@@ -557,6 +570,12 @@
 
 .event-row:hover {
   background-color: var(--color-paper-2);
+}
+
+.event-row.is-now,
+.event-row.is-soon {
+  background-color: var(--color-accent-soft);
+  border-color: var(--color-accent-border);
 }
 
 .event-bar {
@@ -1141,7 +1160,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: clamp(76px, 11.5vw, 144px) repeat(5, minmax(0, 1fr));
+  grid-template-columns: clamp(92px, 13vw, 160px) repeat(5, minmax(0, 1fr));
   grid-template-rows: auto repeat(7, minmax(0, 1fr));
   width: 100%;
   height: 100%;
@@ -1220,6 +1239,11 @@
 .is-live-cell {
   background-color: var(--color-accent-soft) !important;
   box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
+.is-upcoming-cell {
+  background-color: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 2px var(--color-accent-border);
 }
 
 .tt-lesson {

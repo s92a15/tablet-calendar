@@ -29,7 +29,7 @@ import {
   signOutGoogle,
   updateGoogleAccountMeta
 } from './google-auth.js';
-import { computeAutoFocusTarget } from './auto-focus.js';
+import { computeAutoFocusTarget, computePetFocusState } from './auto-focus.js';
 import { createPetOverlay } from './pet-overlay.js';
 import { fitAllPages, fitDetailDialog } from './auto-fit.js';
 import {
@@ -47,6 +47,10 @@ import {
   createWakeLockManager,
   enableDialogLightDismiss,
   escapeHtml,
+  formatClock12Parts,
+  formatPeriodRange12,
+  formatTime12,
+  formatTimeRange12,
   showToast
 } from './ui-helpers.js';
 import { renderTodayView } from './views/today.js';
@@ -254,7 +258,7 @@ const actions = {
       body.innerHTML = '<div class="empty-state">當日無排定行程</div>';
     } else {
       body.innerHTML = dayEvents.map((ev) => {
-        const t = ev.isAllDay ? '全天' : `${formatHm(ev.start)}–${formatHm(ev.end)}`;
+        const t = ev.isAllDay ? '全天' : formatTimeRange12(ev.start, ev.end);
         const toneCls = ev.accountColorKey ? `acct-tone-${escapeHtml(ev.accountColorKey)}` : '';
         const borderStyle = ev.accountColorKey ? '' : ` style="border-left: 4px solid ${escapeHtml(ev.calendarColor || 'var(--color-accent)')}"`;
         const acctTag = ev.accountLabel ? ` <span class="cal-acct-tag ${toneCls}">${escapeHtml(ev.accountLabel)}</span>` : '';
@@ -275,7 +279,7 @@ const actions = {
     const body = document.getElementById('detailDialogBody');
     const title = document.getElementById('detailDialogTitle');
     title.textContent = ev.title;
-    const timeStr = ev.isAllDay ? '全天行程' : `${formatYmd(new Date(ev.start))} ${formatHm(ev.start)} – ${formatHm(ev.end)}`;
+    const timeStr = ev.isAllDay ? '全天行程' : `${formatYmd(new Date(ev.start))} ${formatTimeRange12(ev.start, ev.end)}`;
     body.innerHTML = `
       <div class="detail-meta">
         ${ev.accountEmail ? `<div><strong>帳號：</strong>${escapeHtml(ev.accountLabel || ev.accountEmail)}（${escapeHtml(ev.accountEmail)}）</div>` : ''}
@@ -295,7 +299,7 @@ const actions = {
       title.textContent = `已調出：${info.origSubject}（${info.className}）`;
       body.innerHTML = `
         <div class="detail-meta">
-          <div class="tabular"><strong>日期：</strong>${escapeHtml(info.dateStr)} ${escapeHtml(info.dayName)} ${escapeHtml(info.period)}（${escapeHtml(info.timeStr)}）</div>
+          <div class="tabular"><strong>日期：</strong>${escapeHtml(info.dateStr)} ${escapeHtml(info.dayName)} ${escapeHtml(info.period)}（${escapeHtml(formatPeriodRange12(info.timeStr))}）</div>
           <div><strong>調後接手：</strong>${escapeHtml(info.newSubject || '空堂')}（${escapeHtml(info.newTeacher || '無')}）</div>
           ${info.swapInfo && info.swapInfo.note ? `<div><strong>事由：</strong>${escapeHtml(info.swapInfo.note)}</div>` : ''}
         </div>
@@ -304,7 +308,7 @@ const actions = {
       title.textContent = `${info.subject}（${info.className}）`;
       body.innerHTML = `
         <div class="detail-meta">
-          <div class="tabular"><strong>時間：</strong>${escapeHtml(info.dateStr)} ${escapeHtml(info.dayName)} ${escapeHtml(info.period)}（${escapeHtml(info.timeStr)}）</div>
+          <div class="tabular"><strong>時間：</strong>${escapeHtml(info.dateStr)} ${escapeHtml(info.dayName)} ${escapeHtml(info.period)}（${escapeHtml(formatPeriodRange12(info.timeStr))}）</div>
           <div><strong>授課教師：</strong>${escapeHtml(info.teacher)}</div>
           ${info.isSwapped ? `
             <div class="detail-swap-box">
@@ -487,6 +491,9 @@ function setActiveTab(idx) {
     if (isAct) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   });
+  if (typeof petOverlay !== 'undefined' && petOverlay) {
+    petOverlay.notifyLayoutChanged();
+  }
 }
 
 function renderAll() {
@@ -510,7 +517,7 @@ async function syncSchoolTimetable(force = false) {
       state.timetable = data;
       saveSwrCache('timetable', data);
       state.ui.lastSyncAt = new Date();
-      setSyncText(`已同步 ${formatHm(new Date().toISOString())}`);
+      setSyncText(`已同步 ${formatTime12(new Date())}`);
       renderAll();
       runAutoFocusCheck();
     }
@@ -566,7 +573,7 @@ async function syncPersonalAll() {
         state.personal = { ...data, isDemo: false };
         saveSwrCache('personal', state.personal);
         state.ui.lastSyncAt = new Date();
-        setSyncText(`已同步 ${formatHm(new Date().toISOString())}`);
+        setSyncText(`已同步 ${formatTime12(new Date())}`);
         updateGoogleAuthUi(latestAccounts.some((a) => !isAccountSessionValid(a)));
         renderAll();
         runAutoFocusCheck();
@@ -594,7 +601,7 @@ async function syncPersonalAll() {
       state.personal = { ...data, isDemo: false };
       saveSwrCache('personal', state.personal);
       state.ui.lastSyncAt = new Date();
-      setSyncText(`已同步 ${formatHm(new Date().toISOString())}`);
+      setSyncText(`已同步 ${formatTime12(new Date())}`);
       renderAll();
       runAutoFocusCheck();
     }
@@ -838,12 +845,6 @@ function populateSettingsForm() {
   const teachers = (state.timetable && state.timetable.teachers) || [];
   teacherSel.innerHTML = `<option value="">請選擇教師…</option>` +
     teachers.map((t) => `<option value="${escapeHtml(t)}" ${t === state.config.selectedTeacher ? 'selected' : ''}>${escapeHtml(t)} 老師</option>`).join('');
-}
-
-function formatHm(isoStr) {
-  const d = new Date(isoStr);
-  if (isNaN(d.getTime())) return '';
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 // 綁定頂部導覽與對話框
@@ -1102,11 +1103,20 @@ document.getElementById('taskEditForm')?.addEventListener('submit', async (e) =>
 // 啟動渲染與計時器
 const petOverlay = createPetOverlay({
   getActivePageEl: () => pages[state.ui.activePage] || pages[1],
-  getContext: () => ({
-    activePage: state.ui.activePage,
-    hasUrgentEvent: false,
-    isRestTime: state.now.getDay() === 0 || state.now.getDay() === 6 || state.now.getHours() >= 16
-  }),
+  getContext: () => {
+    const focus = computePetFocusState(
+      state.now,
+      state.config.selectedTeacher,
+      state.timetable,
+      state.personal.events,
+      state.config.hiddenCalendarIds
+    );
+    return {
+      activePage: state.ui.activePage,
+      ...focus,
+      isRestTime: !focus.hasFocusTarget && (state.now.getDay() === 0 || state.now.getDay() === 6 || state.now.getHours() >= 16)
+    };
+  },
   initialEnabled: state.config.petEnabled !== false
 });
 window.__tabletPet = petOverlay;
@@ -1133,6 +1143,9 @@ updateGoogleAuthUi(false);
 renderAll();
 ignoreSnapUntil = Date.now() + 600;
 actions.goToPage(1, true);
+window.addEventListener('load', () => {
+  if (state.ui.activePage === 1) actions.goToPage(1, true);
+}, { once: true });
 syncSchoolTimetable(false);
 syncPersonalAll();
 
@@ -1140,10 +1153,8 @@ setInterval(() => {
   state.now = new Date();
   const clockEl = document.querySelector('.clock-time');
   if (clockEl) {
-    const hh = String(state.now.getHours()).padStart(2, '0');
-    const mm = String(state.now.getMinutes()).padStart(2, '0');
-    const ss = String(state.now.getSeconds()).padStart(2, '0');
-    clockEl.innerHTML = `${hh}:${mm}<span class="clock-sec">:${ss}</span>`;
+    const clk = formatClock12Parts(state.now);
+    clockEl.innerHTML = `<span class="clock-ampm">${clk.period}</span>${clk.hour}:${clk.minute}<span class="clock-sec">:${clk.second}</span>`;
   }
   if (state.now.getSeconds() === 0) {
     renderAll();

@@ -31,6 +31,73 @@ export function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+function parseHmOrDate(input) {
+  if (input instanceof Date) {
+    if (isNaN(input.getTime())) return null;
+    return { h24: input.getHours(), m: input.getMinutes(), s: input.getSeconds() };
+  }
+  if (typeof input === 'string') {
+    const hm = input.match(/^\s*(\d{1,2}):(\d{2})\s*$/);
+    if (hm) {
+      const h24 = parseInt(hm[1], 10);
+      const m = parseInt(hm[2], 10);
+      if (h24 >= 0 && h24 <= 23 && m >= 0 && m <= 59) {
+        return { h24, m, s: 0 };
+      }
+      return null;
+    }
+    const d = new Date(input);
+    if (!isNaN(d.getTime())) {
+      return { h24: d.getHours(), m: d.getMinutes(), s: d.getSeconds() };
+    }
+  }
+  return null;
+}
+
+export function formatClock12Parts(date) {
+  const parsed = parseHmOrDate(date) || { h24: 0, m: 0, s: 0 };
+  const period = parsed.h24 < 12 ? '上午' : '下午';
+  const h12 = parsed.h24 % 12 || 12;
+  return {
+    period,
+    hour: String(h12),
+    minute: String(parsed.m).padStart(2, '0'),
+    second: String(parsed.s).padStart(2, '0')
+  };
+}
+
+export function formatTime12(input) {
+  const parsed = parseHmOrDate(input);
+  if (!parsed) return '';
+  const period = parsed.h24 < 12 ? '上午' : '下午';
+  const h12 = parsed.h24 % 12 || 12;
+  return `${period} ${h12}:${String(parsed.m).padStart(2, '0')}`;
+}
+
+export function formatTimeRange12(startInput, endInput) {
+  const s = parseHmOrDate(startInput);
+  if (!s) return '';
+  const e = parseHmOrDate(endInput);
+  const p1 = s.h24 < 12 ? '上午' : '下午';
+  const h1 = s.h24 % 12 || 12;
+  const m1 = String(s.m).padStart(2, '0');
+  if (!e) return `${p1} ${h1}:${m1}`;
+  const p2 = e.h24 < 12 ? '上午' : '下午';
+  const h2 = e.h24 % 12 || 12;
+  const m2 = String(e.m).padStart(2, '0');
+  if (p1 === p2) {
+    return `${p1} ${h1}:${m1}–${h2}:${m2}`;
+  }
+  return `${p1} ${h1}:${m1}–${p2} ${h2}:${m2}`;
+}
+
+export function formatPeriodRange12(rangeStr) {
+  const raw = String(rangeStr || '');
+  const m = raw.match(/^\s*(\d{1,2}):(\d{2})\s*[-~～–]\s*(\d{1,2}):(\d{2})\s*$/);
+  if (!m) return raw;
+  return formatTimeRange12(`${m[1]}:${m[2]}`, `${m[3]}:${m[4]}`);
+}
+
 /**
  * Safari Light-Dismiss Fallback (Modern Web Guidance: light-dismiss-a-dialog)
  */

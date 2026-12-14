@@ -8,7 +8,7 @@ import {
   getMondayOfWeek,
   getSubjectCategoryIndex
 } from '../timetable-engine.js';
-import { ICONS, escapeHtml } from '../ui-helpers.js';
+import { ICONS, escapeHtml, formatPeriodRange12 } from '../ui-helpers.js';
 
 export function renderTimetableView(container, state, actions) {
   const now = state.now || new Date();
@@ -73,13 +73,22 @@ export function renderTimetableView(container, state, actions) {
               return `
                 <div class="tt-period-cell ${isLiveRow ? 'is-live-row' : ''}" role="rowheader">
                   <span class="tt-period-name">${escapeHtml(row.period)}</span>
-                  <span class="tt-period-time tabular">${escapeHtml(row.timeStr)}</span>
+                  <span class="tt-period-time tabular">${escapeHtml(formatPeriodRange12(row.timeStr))}</span>
                 </div>
                 ${row.cells.map((cell) => {
                   const isLiveCell = isLiveRow && cell.dateStr === todayYmd;
+                  const isLiveTeachingCell = isLiveCell && cell.active.length > 0;
+                  const isUpcomingLessonCell =
+                    !isLiveRow &&
+                    cell.dateStr === todayYmd &&
+                    live.nextTeachingPeriod === row.period &&
+                    live.minutesUntilNextTeaching != null &&
+                    live.minutesUntilNextTeaching <= 15 &&
+                    cell.active.length > 0;
+                  const cellFocus = isLiveTeachingCell || isUpcomingLessonCell;
                   return `
-                    <div class="tt-cell ${cell.dateStr === todayYmd ? 'is-today-col' : ''} ${isLiveCell ? 'is-live-cell' : ''}" role="cell">
-                      ${renderTimetableCellContent(cell)}
+                    <div class="tt-cell ${cell.dateStr === todayYmd ? 'is-today-col' : ''} ${isLiveCell ? 'is-live-cell' : ''} ${isUpcomingLessonCell ? 'is-upcoming-cell' : ''}" role="cell"${cellFocus ? ' data-pet-focus="lesson" data-pet-priority="1"' : ''}>
+                      ${renderTimetableCellContent(cell, cellFocus)}
                     </div>
                   `;
                 }).join('')}
@@ -110,7 +119,7 @@ export function renderTimetableView(container, state, actions) {
   });
 }
 
-function renderTimetableCellContent(cell) {
+function renderTimetableCellContent(cell, cellFocus = false) {
   if (!cell.active.length && !cell.vacated.length) {
     return '<span class="tt-empty-dash" aria-label="無課"></span>';
   }
@@ -120,7 +129,7 @@ function renderTimetableCellContent(cell) {
     const cat = getSubjectCategoryIndex(lesson.subject);
     const payload = escapeHtml(JSON.stringify(lesson));
     parts.push(`
-      <button type="button" class="tt-lesson cat-bg-${cat} ${lesson.isSwapped ? 'is-swapped' : ''}" data-lesson-json="${payload}">
+      <button type="button" class="tt-lesson cat-bg-${cat} ${lesson.isSwapped ? 'is-swapped' : ''}" data-lesson-json="${payload}"${cellFocus ? ' data-pet-focus="lesson" data-pet-priority="1"' : ''}>
         <div class="tt-lesson-top">
           <span class="tt-subject">${escapeHtml(lesson.subject)}</span>
           ${lesson.isSwapped ? `<span class="swap-tag">${ICONS.swap} 調</span>` : ''}

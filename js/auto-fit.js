@@ -105,7 +105,7 @@ function fitTimetablePage() {
         return (!timeEl || timeEl.scrollWidth <= maxW) && (!nameEl || nameEl.scrollWidth <= maxW);
       }),
       (v) => ttGrid.style.setProperty('--tt-period-scale', v.toFixed(3)),
-      0.75,
+      0.62,
       1.25
     );
   }

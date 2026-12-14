@@ -3,17 +3,31 @@
  * Page 1: 今日總覽 (js/views/today.js)
  */
 import { formatYmd, getLivePeriodStatus, getSubjectCategoryIndex, getWeekdayName } from '../timetable-engine.js';
-import { ICONS, bindImeSafeEnter, escapeHtml } from '../ui-helpers.js';
+import {
+  ICONS,
+  bindImeSafeEnter,
+  escapeHtml,
+  formatClock12Parts,
+  formatPeriodRange12,
+  formatTimeRange12
+} from '../ui-helpers.js';
+import { computePetFocusState } from '../auto-focus.js';
+import { getEventLiveState } from './calendar.js';
 
 export function renderTodayView(container, state, actions) {
   const now = state.now || new Date();
   const todayStr = formatYmd(now);
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  const ss = String(now.getSeconds()).padStart(2, '0');
+  const clk = formatClock12Parts(now);
   const dateDisplay = `${now.getFullYear()} 年 ${now.getMonth() + 1} 月 ${now.getDate()} 日 ${getWeekdayName(now)}`;
 
   const live = getLivePeriodStatus(now, state.config.selectedTeacher, state.timetable);
+  const focus = computePetFocusState(
+    now,
+    state.config.selectedTeacher,
+    state.timetable,
+    state.personal.events,
+    state.config.hiddenCalendarIds
+  );
 
   // 今日行程（非全天事件使用本地時區日期，避免清晨 00:00-07:59 偏移）
   const hiddenSet = new Set(state.config.hiddenCalendarIds || []);
@@ -37,7 +51,7 @@ export function renderTodayView(container, state, actions) {
     <div class="today-grid">
       <div class="today-left">
         <section class="card clock-card" aria-label="現在時間">
-          <div class="clock-time tabular">${hh}:${mm}<span class="clock-sec">:${ss}</span></div>
+          <div class="clock-time tabular"><span class="clock-ampm">${clk.period}</span>${clk.hour}:${clk.minute}<span class="clock-sec">:${clk.second}</span></div>
           <div class="clock-date">${escapeHtml(dateDisplay)}</div>
         </section>
 
@@ -50,13 +64,13 @@ export function renderTodayView(container, state, actions) {
             </div>
           </header>
           <div class="panel-body">
-            ${todayEvents.length ? todayEvents.map((ev) => renderTodayEventItem(ev, showAccountTag)).join('') : '<div class="empty-state">今日暫無排定行程</div>'}
+            ${todayEvents.length ? todayEvents.map((ev) => renderTodayEventItem(ev, showAccountTag, now, focus)).join('') : '<div class="empty-state">今日暫無排定行程</div>'}
           </div>
         </section>
       </div>
 
       <div class="today-right">
-        <section class="card live-card ${live.state === 'in_class' ? 'is-live' : ''}" aria-label="即時課表狀態">
+        <section class="card live-card ${live.state === 'in_class' ? 'is-live' : ''} ${!(live.state === 'in_class' && live.lesson) && focus.hasUpcomingLesson ? 'is-upcoming' : ''}"${focus.hasUpcomingLesson ? ` data-pet-focus="lesson" data-pet-priority="${focus.focusKind === 'lesson' ? 1 : 2}"` : ''} aria-label="即時課表狀態">
           ${renderLiveLessonCard(live, state.config.selectedTeacher, state.timetable)}
         </section>
 
@@ -146,7 +160,7 @@ function renderLiveLessonCard(live, teacherName, timetable) {
       return `
         <div class="live-status-row">
           <span class="status-pill is-active">${escapeHtml(live.currentPeriod)} 上課中</span>
-          <span class="live-time tabular">${escapeHtml(live.timeStr)}</span>
+          <span class="live-time tabular">${escapeHtml(formatPeriodRange12(live.timeStr))}</span>
         </div>
         <div class="live-subject-row">
           <span class="class-badge class-badge--hero cat-bg-${cat}">${escapeHtml(lesson.className)}</span>
@@ -169,10 +183,10 @@ function renderLiveLessonCard(live, teacherName, timetable) {
     return `
       <div class="live-status-row">
         <span class="status-pill">${escapeHtml(live.currentPeriod)} 空堂備課</span>
-        <span class="live-time tabular">${escapeHtml(live.timeStr)}</span>
+        <span class="live-time tabular">${escapeHtml(formatPeriodRange12(live.timeStr))}</span>
       </div>
       ${nl ? `
-        <div class="live-next-heading"><span class="live-next-period">下一堂 ${escapeHtml(live.nextTeachingPeriod)}</span>${live.nextTeachingTimeStr ? `<span class="live-next-time tabular">${escapeHtml(live.nextTeachingTimeStr)}</span>` : ''}</div>
+        <div class="live-next-heading"><span class="live-next-period">下一堂 ${escapeHtml(live.nextTeachingPeriod)}</span>${live.nextTeachingTimeStr ? `<span class="live-next-time tabular">${escapeHtml(formatPeriodRange12(live.nextTeachingTimeStr))}</span>` : ''}</div>
         <div class="live-subject-row">
           <span class="class-badge class-badge--hero cat-bg-${nextCat}">${escapeHtml(nl.className)}</span>
           <div class="live-subject">${escapeHtml(nl.subject)}</div>
@@ -209,7 +223,7 @@ function renderLiveLessonCard(live, teacherName, timetable) {
       return `
         <div class="live-status-row">
           <span class="status-pill ${mins <= 10 ? 'is-active' : ''}">下一節 ${escapeHtml(np || '')}</span>
-          ${nt ? `<span class="live-time tabular">${escapeHtml(nt)}</span>` : ''}
+          ${nt ? `<span class="live-time tabular">${escapeHtml(formatPeriodRange12(nt))}</span>` : ''}
         </div>
         <div class="live-subject-row">
           <span class="class-badge class-badge--hero cat-bg-${nextCat}">${escapeHtml(nl.className)}</span>
@@ -226,7 +240,7 @@ function renderLiveLessonCard(live, teacherName, timetable) {
     return `
       <div class="live-status-row">
         <span class="status-pill">${escapeHtml(live.label)}</span>
-        ${nt ? `<span class="live-time tabular">${escapeHtml(nt)}</span>` : ''}
+        ${nt ? `<span class="live-time tabular">${escapeHtml(formatPeriodRange12(nt))}</span>` : ''}
       </div>
       <div class="live-subject-row">
         <div class="live-subject is-free">今日剩餘皆為空堂</div>
@@ -244,8 +258,15 @@ function renderLiveLessonCard(live, teacherName, timetable) {
   `;
 }
 
-function renderTodayEventItem(ev, showAccountTag = false) {
-  const timeText = ev.isAllDay ? '全天' : `${formatHm(ev.start)}–${formatHm(ev.end)}`;
+function renderTodayEventItem(ev, showAccountTag = false, nowDate = new Date(), focus = null) {
+  const timeText = ev.isAllDay ? '全天' : formatTimeRange12(ev.start, ev.end);
+  const nowMs = nowDate.getTime();
+  const evLive10 = getEventLiveState(ev, nowMs, 10);
+  const evLive30 = getEventLiveState(ev, nowMs, 30);
+  const liveClass = evLive10.state ? ` is-${evLive10.state}` : '';
+  const focusAttrs = evLive30.state
+    ? ` data-pet-focus="event" data-pet-priority="${focus && ev.id === focus.focusEventId && focus.focusKind === 'event' ? 1 : 2}"`
+    : '';
   const hasTone = Boolean(ev.accountColorKey);
   const rowToneClass = hasTone ? ` acct-tone-${escapeHtml(ev.accountColorKey)}` : '';
   const barColor = hasTone
@@ -255,11 +276,15 @@ function renderTodayEventItem(ev, showAccountTag = false) {
   const acctTag = showAccountTag && acctLabel
     ? `<span class="cal-acct-tag${hasTone ? ` acct-tone-${escapeHtml(ev.accountColorKey)}` : ''}">${escapeHtml(acctLabel)}</span>`
     : '';
+  const liveBadge = evLive10.badge
+    ? `<span class="ev-live-badge is-${evLive10.state}">${escapeHtml(evLive10.badge)}</span>`
+    : '';
   return `
-    <button type="button" class="event-row${rowToneClass}" data-event-id="${escapeHtml(ev.id)}">
+    <button type="button" class="event-row${liveClass}${rowToneClass}" data-event-id="${escapeHtml(ev.id)}"${focusAttrs}>
       <span class="event-bar" style="background-color: ${barColor}"></span>
       <span class="event-time tabular">${escapeHtml(timeText)}</span>
       ${acctTag}
+      ${liveBadge}
       <span class="event-title">${escapeHtml(ev.title)}</span>
       ${ev.location ? `<span class="event-loc">${ICONS.mapPin} ${escapeHtml(ev.location)}</span>` : ''}
     </button>
@@ -274,10 +299,4 @@ function renderTodayTaskItem(task) {
       ${task.due ? `<span class="task-due tabular">${escapeHtml(task.due.slice(5))}</span>` : ''}
     </div>
   `;
-}
-
-function formatHm(isoStr) {
-  const d = new Date(isoStr);
-  if (isNaN(d.getTime())) return '';
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }

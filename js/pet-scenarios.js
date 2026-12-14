@@ -307,10 +307,19 @@ export function computeScenarioWeights(ctx = {}, recentIds = []) {
 
   return SCENARIO_DEFS.map((def) => {
     let weight = def.baseWeight;
+    const hasFocus = Boolean(safeCtx.hasFocusTarget || safeCtx.hasUrgentEvent);
 
     // Context boosts.
-    if (safeCtx.hasUrgentEvent && def.id === 'event_nudger') {
-      weight *= 6.0;
+    if (hasFocus) {
+      if (def.id === 'event_nudger') {
+        weight *= 9.5;
+      } else if (def.id === 'power_nap') {
+        weight *= 0.15;
+      } else if (def.id === 'stare_into_void') {
+        weight *= 0.25;
+      } else if (def.id === 'fourth_wall_tap' || def.id === 'wheel_sprint') {
+        weight *= 0.45;
+      }
     }
     if (safeCtx.isRestTime) {
       if (def.id === 'power_nap') {
@@ -332,19 +341,24 @@ export function computeScenarioWeights(ctx = {}, recentIds = []) {
     const lastIdx = history.lastIndexOf(def.id);
     if (lastIdx !== -1) {
       const distanceFromLatest = history.length - 1 - lastIdx;
-      const decayTable = [0.02, 0.08, 0.18, 0.35, 0.55];
+      const isFocusedNudger = hasFocus && def.id === 'event_nudger';
+      const decayTable = isFocusedNudger
+        ? [0.35, 0.55, 0.75, 0.9, 1.0]
+        : [0.02, 0.08, 0.18, 0.35, 0.55];
       if (distanceFromLatest < decayTable.length) {
         weight *= decayTable[distanceFromLatest];
-      } else if (distanceFromLatest < def.cooldownTurns) {
+      } else if (!isFocusedNudger && distanceFromLatest < def.cooldownTurns) {
         weight *= 0.65;
       }
 
-      let occurrences = 0;
-      for (const id of history) {
-        if (id === def.id) occurrences += 1;
-      }
-      if (occurrences > 1) {
-        weight *= Math.pow(0.4, occurrences - 1);
+      if (!isFocusedNudger) {
+        let occurrences = 0;
+        for (const id of history) {
+          if (id === def.id) occurrences += 1;
+        }
+        if (occurrences > 1) {
+          weight *= Math.pow(0.4, occurrences - 1);
+        }
       }
     }
 

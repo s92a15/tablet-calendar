@@ -291,6 +291,17 @@ test('pickNextScenario enforces anti-repetition, toy diversity, and context boos
   assert.ok(urgentHits > 60, `expected event_nudger boost under hasUrgentEvent, got ${urgentHits}/${trials}`);
   assert.ok(restHits > 55, `expected power_nap boost under isRestTime, got ${restHits}/${trials}`);
   assert.ok(clockHits > 45, `expected clock_watcher boost under activePage=1, got ${clockHits}/${trials}`);
+
+  // 4. hasFocusTarget prioritizes event_nudger even with recent history and suppresses power_nap.
+  let focusNudgeHits = 0;
+  let focusNapHits = 0;
+  for (let i = 0; i < trials; i += 1) {
+    const picked = pickNextScenario({ hasFocusTarget: true }, ['event_nudger']);
+    if (picked.id === 'event_nudger') focusNudgeHits += 1;
+    if (picked.id === 'power_nap') focusNapHits += 1;
+  }
+  assert.ok(focusNudgeHits > 45, `expected strong event_nudger focus boost even with recent history, got ${focusNudgeHits}/${trials}`);
+  assert.ok(focusNapHits < 15, `expected power_nap suppression under hasFocusTarget, got ${focusNapHits}/${trials}`);
 });
 
 test('pet-overlay SPRITE_NAMES exist on disk and all SCENARIO_DEFS + happy_hop are handled', () => {

@@ -13,7 +13,7 @@ import {
 
 const SPRITE_BASE = './assets/pet/sprites/';
 const GIF_BASE = './assets/pet/gifs/';
-const PLATFORM_SELECTOR = '.card, .week-col, .event-row, .tt-lesson';
+const PLATFORM_SELECTOR = '.card, .week-col, .week-ev-card, .day-event-card, .event-row, .tt-lesson, [data-pet-focus]';
 
 const GIF_SPRITES = new Set([
   'idle_sit',
@@ -351,6 +351,9 @@ export function createPetOverlay({
   let navQueue = [];
   let activeJump = null;
   let idleCooldown = 0.5;
+  let lastContext = {};
+  let lastFocusKey = null;
+  let lastActivePage = null;
 
   function syncToggleButton() {
     const btn = document.getElementById('petToggleBtn');
@@ -406,6 +409,7 @@ export function createPetOverlay({
 
     const pageEl = typeof getActivePageEl === 'function' ? getActivePageEl() : document.body;
     const rawRects = [];
+    const focusMetaById = new Map();
 
     if (pageEl && typeof pageEl.querySelectorAll === 'function') {
       const nodes = pageEl.querySelectorAll(PLATFORM_SELECTOR);
@@ -413,9 +417,22 @@ export function createPetOverlay({
       for (const el of nodes) {
         if (!el || el.closest('#petStage')) continue;
         const rect = el.getBoundingClientRect();
+        const isFocus = Boolean(el.dataset && el.dataset.petFocus);
         if (rect.width < 56 || rect.height < 14) continue;
-        if (rect.top < PET_HEIGHT + 8 || rect.top > viewport.height - 10) continue;
         if (rect.right < 20 || rect.left > viewport.width - 20) continue;
+
+        let perchY = rect.top;
+        if (isFocus) {
+          if (rect.top >= PET_HEIGHT + 8 && rect.top <= viewport.height - 10) {
+            perchY = rect.top;
+          } else if (rect.bottom >= PET_HEIGHT + 8 && rect.bottom <= viewport.height - 6) {
+            perchY = rect.bottom;
+          } else {
+            perchY = clamp(rect.bottom, PET_HEIGHT + 8, viewport.height - 6);
+          }
+        } else {
+          if (rect.top < PET_HEIGHT + 8 || rect.top > viewport.height - 10) continue;
+        }
 
         const cs = window.getComputedStyle(el);
         if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0.05) {
@@ -426,8 +443,17 @@ export function createPetOverlay({
         const clippedRight = clamp(rect.right, 8, viewport.width - 8);
         if (clippedRight - clippedLeft < 52) continue;
 
+        const rectId = isFocus ? `focus_${idx}` : (el.id || `card_${idx}`);
+        if (isFocus) {
+          focusMetaById.set(rectId, {
+            isFocusTarget: true,
+            focusKind: el.dataset.petFocus,
+            focusPriority: parseInt(el.dataset.petPriority, 10) || 2,
+          });
+        }
+
         rawRects.push({
-          id: el.id || `card_${idx}`,
+          id: rectId,
           kind: el.classList.contains('clock-card')
             ? 'clock-card'
             : el.classList.contains('live-card')
@@ -437,8 +463,8 @@ export function createPetOverlay({
                 : 'card',
           left: clippedLeft,
           right: clippedRight,
-          top: rect.top,
-          bottom: rect.bottom,
+          top: perchY,
+          bottom: Math.max(perchY + 14, rect.bottom),
           width: clippedRight - clippedLeft,
           height: rect.height,
         });
@@ -451,14 +477,43 @@ export function createPetOverlay({
       const result = scanPlatformsFromRects(rawRects, viewport.width, viewport.height, PET_HEIGHT);
       if (Array.isArray(result)) {
         scanned = result
-          .map((p, i) => normalizePlatform(p, i, viewport.width, viewport.height))
+          .map((p, i) => {
+            const norm = normalizePlatform(p, i, viewport.width, viewport.height);
+            if (!norm) return null;
+            const meta = focusMetaById.get(norm.id);
+            return meta ? { ...norm, ...meta } : norm;
+          })
           .filter(Boolean);
       }
     } catch {
       scanned = rawRects
-        .map((r, i) => normalizePlatform(r, i, viewport.width, viewport.height))
+        .map((r, i) => {
+          const norm = normalizePlatform(r, i, viewport.width, viewport.height);
+          if (!norm) return null;
+          const meta = focusMetaById.get(norm.id);
+          return meta ? { ...norm, ...meta } : norm;
+        })
         .filter(Boolean);
     }
+
+    // Deduplicate overlapping focus platforms at nearly identical (x, y), keeping the wider/higher-priority one.
+    const deduped = [];
+    for (const p of scanned) {
+      if (p.isFocusTarget) {
+        const dupIdx = deduped.findIndex(
+          (q) => q.isFocusTarget && Math.abs(q.top - p.top) < 12 && Math.abs(q.left - p.left) < 16
+        );
+        if (dupIdx !== -1) {
+          const prev = deduped[dupIdx];
+          if (p.focusPriority < prev.focusPriority || (p.focusPriority === prev.focusPriority && p.width > prev.width)) {
+            deduped[dupIdx] = p;
+          }
+          continue;
+        }
+      }
+      deduped.push(p);
+    }
+    scanned = deduped;
 
     if (!scanned.some((p) => p.isFloor)) {
       scanned.push(createFloorPlatform(viewport.width, viewport.height));
@@ -968,8 +1023,49 @@ export function createPetOverlay({
     return true;
   }
 
+  function getFocusPlatforms() {
+    return platforms
+      .filter((p) => p.isFocusTarget)
+      .sort((a, b) => (a.focusPriority || 2) - (b.focusPriority || 2) || a.top - b.top);
+  }
+
+  function getPrimaryFocusPlatform() {
+    const list = getFocusPlatforms();
+    return list.length > 0 ? list[0] : null;
+  }
+
+  function syncFocusContext(allowInterrupt = false) {
+    const extCtx = typeof getContext === 'function' ? (getContext() || {}) : {};
+    lastContext = extCtx;
+    const focusPlat = getPrimaryFocusPlatform();
+
+    if (extCtx.hasFocusTarget && extCtx.focusKey && focusPlat) {
+      if (allowInterrupt && (extCtx.focusKey !== lastFocusKey || extCtx.activePage !== lastActivePage)) {
+        lastFocusKey = extCtx.focusKey;
+        lastActivePage = extCtx.activePage;
+        if (!activeJump && (!scenario || (scenario.id !== 'happy_hop' && scenario.id !== 'event_nudger'))) {
+          startScenario('event_nudger');
+        }
+      }
+    } else if (!extCtx.hasFocusTarget) {
+      lastFocusKey = null;
+      lastActivePage = extCtx.activePage;
+    }
+  }
+
   function pickOtherPlatform(preferElevated = false, minWidth = 72) {
     const curr = getCurrentPlatform();
+    const focusList = getFocusPlatforms();
+    if (lastContext.hasFocusTarget && focusList.length > 0 && Math.random() < 0.72) {
+      const otherFocus = focusList.filter((p) => (!curr || p.id !== curr.id) && p.width >= minWidth);
+      if (otherFocus.length > 0) {
+        return otherFocus[0];
+      }
+      if (focusList[0].width >= minWidth) {
+        if (Math.random() < 0.5) return focusList[0];
+      }
+    }
+
     const candidates = platforms.filter((p) => {
       if (p.width < minWidth) return false;
       if (curr && p.id === curr.id) return false;
@@ -994,6 +1090,10 @@ export function createPetOverlay({
   }
 
   function pickWidePlatform(minWidth = 115, minTop = SCENE_HEIGHT + 8) {
+    const focusPlat = getPrimaryFocusPlatform();
+    if (lastContext.hasFocusTarget && focusPlat && focusPlat.width >= Math.min(minWidth, 100) && focusPlat.top >= minTop && Math.random() < 0.75) {
+      return focusPlat;
+    }
     const curr = getCurrentPlatform();
     if (curr && curr.width >= minWidth && curr.top >= minTop) return curr;
     const wide = platforms.filter((p) => p.width >= minWidth && p.top >= minTop);
@@ -1004,6 +1104,10 @@ export function createPetOverlay({
   }
 
   function pickElevatedPlatform(minWidth = 90) {
+    const focusPlat = getPrimaryFocusPlatform();
+    if (lastContext.hasFocusTarget && focusPlat && !focusPlat.isFloor && focusPlat.width >= Math.min(minWidth, 80) && Math.random() < 0.8) {
+      return focusPlat;
+    }
     const elevated = platforms.filter((p) => !p.isFloor && p.width >= minWidth && p.top < viewport.height - 90);
     if (elevated.length === 0) return null;
     const curr = getCurrentPlatform();
@@ -1084,7 +1188,11 @@ export function createPetOverlay({
     }
 
     if (id === 'event_nudger') {
-      const evPlat = platforms.find((p) => p.kind === 'event-row' || p.kind === 'live-card') || pickElevatedPlatform(90) || getFloorPlatform();
+      const evPlat =
+        getPrimaryFocusPlatform() ||
+        platforms.find((p) => p.kind === 'event-row' || p.kind === 'live-card') ||
+        pickElevatedPlatform(90) ||
+        getFloorPlatform();
       if (getCurrentPlatform()?.id !== evPlat.id) {
         queueMultiHopNavigation(evPlat, evPlat.centerX);
       }
@@ -1301,9 +1409,11 @@ export function createPetOverlay({
     if (id === 'clock_watcher' || id === 'event_nudger') {
       if (scenario.stage === 'approach') {
         if (stepNavigation(dt)) return;
-        data.total = id === 'clock_watcher' ? randRange(12, 22) : randRange(10, 18);
-        data.swatTimer = randRange(2.5, 4.5);
+        data.total = id === 'clock_watcher' ? randRange(12, 22) : randRange(14, 24);
+        data.swatTimer = randRange(1.8, 3.2);
         data.swatLeft = 0;
+        data.paceTarget = null;
+        data.paceTimer = randRange(2.0, 4.0);
         scenario.stage = 'watch';
         scenario.phaseTime = 0;
         return;
@@ -1312,12 +1422,30 @@ export function createPetOverlay({
         if (data.swatLeft > 0) {
           data.swatLeft -= dt;
           setSprite('pounce_bat');
+        } else if (id === 'event_nudger' && data.paceTarget !== null) {
+          const arrived = walkTowardX(data.paceTarget, dt, WALK_SPEED * 0.9);
+          if (arrived) {
+            data.paceTarget = null;
+            data.swatLeft = 0.65;
+            spawnParticle(Math.random() > 0.35 ? 'sparkle' : 'heart', body.x, body.y - 68);
+          }
         } else {
           setSprite('idle_sit');
           data.swatTimer -= dt;
+          if (id === 'event_nudger') {
+            data.paceTimer -= dt;
+            if (data.paceTimer <= 0) {
+              const curr = getCurrentPlatform();
+              const margin = Math.min(PET_HALF_W * 0.65, curr.width * 0.25);
+              if (curr.width > PET_WIDTH * 1.15) {
+                data.paceTarget = body.x < curr.centerX ? curr.right - margin : curr.left + margin;
+              }
+              data.paceTimer = randRange(3.2, 5.5);
+            }
+          }
           if (data.swatTimer <= 0) {
-            data.swatTimer = randRange(3.2, 5.5);
-            data.swatLeft = 0.6;
+            data.swatTimer = randRange(2.8, 4.8);
+            data.swatLeft = 0.65;
             if (id === 'event_nudger') {
               spawnParticle('sparkle', body.x, body.y - 68);
             }
@@ -1701,6 +1829,7 @@ export function createPetOverlay({
     if (layoutDirty || rescanTimer >= RESCAN_INTERVAL) {
       rescanTimer = 0;
       scanPlatforms();
+      syncFocusContext(true);
     }
 
     updateScenario(dt);
@@ -1786,6 +1915,7 @@ export function createPetOverlay({
     layoutDirty = true;
     if (enabled && !document.hidden) {
       scanPlatforms();
+      syncFocusContext(true);
       renderActor();
     }
   }
@@ -1832,6 +1962,10 @@ export function createPetOverlay({
       scale: Number(body.scale.toFixed(2)),
       jumping: Boolean(activeJump),
       jumpPhase: activeJump ? activeJump.phase : null,
+      hasFocusTarget: Boolean(lastContext.hasFocusTarget),
+      focusKey: lastContext.focusKey || null,
+      focusPlatformId: getPrimaryFocusPlatform()?.id || null,
+      focusCount: getFocusPlatforms().length,
     };
   }
 

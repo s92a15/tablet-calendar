@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeAutoFocusTarget } from '../js/auto-focus.js';
+import { computeAutoFocusTarget, computePetFocusState } from '../js/auto-focus.js';
 
 const mockTimetable = {
   classes: ['一甲'],
@@ -80,4 +80,50 @@ test('computeAutoFocusTarget switches to calendar day view 10 min before timed e
   // 15:05 (會議結束、無課) -> 自動回到主頁 1
   const afterEvent = computeAutoFocusTarget(new Date(2026, 11, 14, 15, 5, 0), '王小明', mockTimetable, mockEvents);
   assert.equal(afterEvent.page, 1);
+});
+
+test('computePetFocusState detects active/upcoming lessons, multi-account events, and ignores hidden/all-day/weekend', () => {
+  const multiEvents = [
+    ...mockEvents,
+    {
+      id: 'ev-other-acct',
+      calendarId: 'other-cal',
+      isPrimaryAccount: false,
+      title: '跨帳號會議',
+      start: '2026-12-14T11:20:00',
+      end: '2026-12-14T12:00:00',
+      isAllDay: false
+    }
+  ];
+
+  // 09:16 (第2節 09:30 前 14 分鐘 <= 15) -> lesson focus
+  const upcomingLesson = computePetFocusState(new Date(2026, 11, 14, 9, 16, 0), '王小明', mockTimetable, []);
+  assert.equal(upcomingLesson.hasFocusTarget, true);
+  assert.equal(upcomingLesson.focusKind, 'lesson');
+  assert.equal(upcomingLesson.focusStatus, 'soon');
+  assert.equal(upcomingLesson.focusPeriod, '第2節');
+
+  // 09:40 (第2節上課中) -> lesson focus now
+  const activeLesson = computePetFocusState(new Date(2026, 11, 14, 9, 40, 0), '王小明', mockTimetable, []);
+  assert.equal(activeLesson.hasFocusTarget, true);
+  assert.equal(activeLesson.focusKind, 'lesson');
+  assert.equal(activeLesson.focusStatus, 'now');
+
+  // 09:00 (第2節前 30 分鐘 > 15) -> idle
+  const distantLesson = computePetFocusState(new Date(2026, 11, 14, 9, 0, 0), '王小明', mockTimetable, []);
+  assert.equal(distantLesson.hasFocusTarget, false);
+
+  // 10:55 (跨帳號會議 11:20 前 25 分鐘 <= 30) -> event focus
+  const multiAcctEvent = computePetFocusState(new Date(2026, 11, 14, 10, 55, 0), '王小明', mockTimetable, multiEvents);
+  assert.equal(multiAcctEvent.hasFocusTarget, true);
+  assert.equal(multiAcctEvent.focusKind, 'event');
+  assert.equal(multiAcctEvent.focusEventId, 'ev-other-acct');
+
+  // 隱藏 other-cal -> idle
+  const hiddenCal = computePetFocusState(new Date(2026, 11, 14, 10, 55, 0), '王小明', mockTimetable, multiEvents, ['other-cal']);
+  assert.equal(hiddenCal.hasFocusTarget, false);
+
+  // 週末無活動 -> idle
+  const weekend = computePetFocusState(new Date(2026, 11, 13, 10, 0, 0), '王小明', mockTimetable, []);
+  assert.equal(weekend.hasFocusTarget, false);
 });

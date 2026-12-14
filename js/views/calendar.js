@@ -3,7 +3,7 @@
  * Page 2: Google 日曆（月檢視 + 週檢視 + 日檢視） (js/views/calendar.js)
  */
 import { formatYmd, getMondayOfWeek, getWeekdayName } from '../timetable-engine.js';
-import { ICONS, escapeHtml } from '../ui-helpers.js';
+import { ICONS, escapeHtml, formatTime12, formatTimeRange12 } from '../ui-helpers.js';
 
 export function getEventLiveState(ev, nowMs, leadMinutes = 10) {
   if (!ev || ev.isAllDay || !ev.start || !ev.end) {
@@ -66,7 +66,7 @@ export function renderCalendarView(container, state, actions) {
 
       <div class="cal-body">
         ${viewMode === 'month'
-          ? renderMonthLayout(cursor, todayYmd, selectedYmd, visibleEvents)
+          ? renderMonthLayout(cursor, todayYmd, selectedYmd, visibleEvents, nowDate)
           : viewMode === 'week'
             ? renderWeekLayout(cursor, todayYmd, visibleEvents, nowDate)
             : renderDayLayout(cursor, visibleEvents, nowDate)}
@@ -116,7 +116,7 @@ function getEventToneAttrs(ev) {
   };
 }
 
-function renderMonthLayout(cursor, todayYmd, selectedYmd, events) {
+function renderMonthLayout(cursor, todayYmd, selectedYmd, events, nowDate = new Date()) {
   const year = cursor.getFullYear();
   const month = cursor.getMonth();
   const firstDay = new Date(year, month, 1);
@@ -125,6 +125,7 @@ function renderMonthLayout(cursor, todayYmd, selectedYmd, events) {
   const rowCount = startOffset + daysInMonth <= 35 ? 5 : 6;
   const totalCells = rowCount * 7;
   const gridStart = new Date(year, month, 1 - startOffset);
+  const nowMs = nowDate.getTime();
 
   const cells = [];
   for (let i = 0; i < totalCells; i++) {
@@ -134,13 +135,14 @@ function renderMonthLayout(cursor, todayYmd, selectedYmd, events) {
     const isOtherMonth = dt.getMonth() !== month;
     const isToday = ymd === todayYmd;
     const isSelected = ymd === selectedYmd;
+    const hasMonthFocus = isToday && dayEvents.some((ev) => Boolean(getEventLiveState(ev, nowMs, 30).state));
 
     const maxShow = 5;
     const extraCount = dayEvents.length > maxShow ? dayEvents.length - maxShow : 0;
     const densityCls = dayEvents.length === 1 ? 'is-single' : (dayEvents.length >= 2 ? 'is-multi' : '');
 
     cells.push(`
-      <button type="button" class="month-cell ${isOtherMonth ? 'is-muted' : ''} ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''}" data-select-ymd="${ymd}">
+      <button type="button" class="month-cell ${isOtherMonth ? 'is-muted' : ''} ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''}" data-select-ymd="${ymd}"${hasMonthFocus ? ' data-pet-focus="event" data-pet-priority="1"' : ''}>
         <div class="month-cell-head">
           <span class="month-day-num tabular">${dt.getDate()}</span>
           ${extraCount > 0 ? `<span class="month-more tabular">+${extraCount}</span>` : ''}
@@ -187,12 +189,16 @@ function renderWeekLayout(cursor, todayYmd, events, nowDate = new Date()) {
         <div class="week-col-body">
           ${dayEvents.length
             ? dayEvents.map((ev) => {
-                const t = ev.isAllDay ? '全天' : formatHm(ev.start);
+                const t = ev.isAllDay ? '全天' : formatTime12(ev.start);
                 const live = getEventLiveState(ev, nowMs);
+                const live30 = getEventLiveState(ev, nowMs, 30);
                 const liveClass = live.state === 'now' ? 'is-now' : (live.state === 'soon' ? 'is-soon' : '');
+                const focusAttrs = live30.state
+                  ? ` data-pet-focus="event" data-pet-priority="${live30.state === 'now' ? 1 : 2}"`
+                  : '';
                 const { toneClass, borderStyle } = getEventToneAttrs(ev);
                 return `
-                  <button type="button" class="week-ev-card${liveClass ? ` ${liveClass}` : ''}${toneClass ? ` ${toneClass}` : ''}" data-event-id="${escapeHtml(ev.id)}"${borderStyle}>
+                  <button type="button" class="week-ev-card${liveClass ? ` ${liveClass}` : ''}${toneClass ? ` ${toneClass}` : ''}" data-event-id="${escapeHtml(ev.id)}"${focusAttrs}${borderStyle}>
                     <div class="week-ev-head"><span class="week-ev-time tabular">${escapeHtml(t)}</span>${live.badge ? `<span class="ev-live-badge is-${live.state}">${escapeHtml(live.badge)}</span>` : ''}</div>
                     <span class="week-ev-title">${escapeHtml(ev.title)}</span>
                   </button>
@@ -235,12 +241,16 @@ function renderDayLayout(cursor, events, nowDate = new Date()) {
         ${timed.length
           ? timed.map((ev) => {
               const live = getEventLiveState(ev, nowMs);
+              const live30 = getEventLiveState(ev, nowMs, 30);
               const liveClass = live.state === 'now' ? 'is-now' : (live.state === 'soon' ? 'is-soon' : '');
+              const focusAttrs = live30.state
+                ? ` data-pet-focus="event" data-pet-priority="${live30.state === 'now' ? 1 : 2}"`
+                : '';
               const { toneClass, borderStyle } = getEventToneAttrs(ev);
               return `
-                <button type="button" class="day-event-card${liveClass ? ` ${liveClass}` : ''}${toneClass ? ` ${toneClass}` : ''}" data-event-id="${escapeHtml(ev.id)}"${borderStyle}>
+                <button type="button" class="day-event-card${liveClass ? ` ${liveClass}` : ''}${toneClass ? ` ${toneClass}` : ''}" data-event-id="${escapeHtml(ev.id)}"${focusAttrs}${borderStyle}>
                   <div class="day-ev-top">
-                    <span class="day-ev-time tabular">${escapeHtml(formatHm(ev.start))} – ${escapeHtml(formatHm(ev.end))}</span>
+                    <span class="day-ev-time tabular">${escapeHtml(formatTimeRange12(ev.start, ev.end))}</span>
                     <span class="day-ev-cal">${escapeHtml(ev.calendarName || '')}</span>
                     ${live.badge ? `<span class="ev-live-badge is-${live.state}">${escapeHtml(live.badge)}</span>` : ''}
                   </div>
@@ -270,10 +280,4 @@ function getEventsForDay(events, ymd) {
 function formatWeekRangeLabel(monday) {
   const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
   return `${monday.getMonth() + 1}/${monday.getDate()} – ${sunday.getMonth() + 1}/${sunday.getDate()}`;
-}
-
-function formatHm(isoStr) {
-  const d = new Date(isoStr);
-  if (isNaN(d.getTime())) return '';
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
