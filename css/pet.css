@@ -83,6 +83,31 @@
   transform: scaleX(-1);
 }
 
+.pet-rig-canvas {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 160px;
+  height: 150px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+  transform-origin: center bottom;
+}
+
+.pet-actor.is-flipped .pet-rig-canvas {
+  transform: translateX(-50%) scaleX(-1);
+}
+
+.pet-actor.is-rig-mode .pet-rig-canvas {
+  opacity: 1;
+}
+
+.pet-actor.is-rig-mode .pet-sprite-img {
+  opacity: 0;
+}
+
 .pet-actor.is-bobbing .pet-sprite-btn {
   animation: pet-micro-bob 0.55s ease-in-out infinite;
 }

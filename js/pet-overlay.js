@@ -10,6 +10,10 @@ import {
   pickNextScenario,
   SCENARIO_DEFS,
 } from './pet-scenarios.js';
+import {
+  createPetRigRenderer,
+  resolveRigPoseKey,
+} from './pet-rig-renderer.js';
 
 const SPRITE_BASE = './assets/pet/sprites/';
 const GIF_BASE = './assets/pet/gifs/';
@@ -287,10 +291,18 @@ export function createPetOverlay({
   spriteImgEl.draggable = false;
   spriteImgEl.decoding = 'async';
 
+  const rigCanvasEl = document.createElement('canvas');
+  rigCanvasEl.className = 'pet-rig-canvas';
+  rigCanvasEl.setAttribute('aria-hidden', 'true');
+
   spriteBtnEl.appendChild(spriteImgEl);
+  spriteBtnEl.appendChild(rigCanvasEl);
   actorEl.appendChild(spriteBtnEl);
   stageEl.appendChild(actorEl);
   document.body.appendChild(stageEl);
+
+  const rigRenderer = createPetRigRenderer({ canvas: rigCanvasEl });
+  let isRigMode = false;
 
   const spriteCache = new Map();
   for (const name of SPRITE_NAMES) {
@@ -1500,6 +1512,10 @@ export function createPetOverlay({
           }
         } else {
           setSprite('idle_sit');
+          const focusPlat = lastContext.hasFocusTarget ? getPrimaryFocusPlatform() : null;
+          if (focusPlat && Math.abs(focusPlat.centerX - body.x) > 24) {
+            body.facing = focusPlat.centerX >= body.x ? 1 : -1;
+          }
           data.swatTimer -= dt;
           if (id === 'event_nudger') {
             data.paceTimer -= dt;
@@ -1534,6 +1550,10 @@ export function createPetOverlay({
         setSprite('doze_nod');
       } else {
         setSprite('idle_sit');
+        const focusPlat = lastContext.hasFocusTarget ? getPrimaryFocusPlatform() : null;
+        if (focusPlat && Math.abs(focusPlat.centerX - body.x) > 24) {
+          body.facing = focusPlat.centerX >= body.x ? 1 : -1;
+        }
         if (data.blinkTimer <= -0.7) {
           data.blinkTimer = randRange(3.5, 7);
         }
@@ -1874,11 +1894,12 @@ export function createPetOverlay({
   function renderActor() {
     const tx = body.x - PET_WIDTH / 2;
     const ty = body.y - PET_HEIGHT + body.offsetY;
-    const visScale = SPRITE_VISUAL_SCALE[currentSpriteName] || 1;
+    const visScale = isRigMode ? 1 : (SPRITE_VISUAL_SCALE[currentSpriteName] || 1);
     const sx = (body.scale * visScale * (body.squashX || 1)).toFixed(3);
     const sy = (body.scale * visScale * (body.squashY || 1)).toFixed(3);
     const rot = (body.tiltDeg || 0).toFixed(1);
     actorEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sx}, ${sy}) rotate(${rot}deg)`;
+    actorEl.classList.toggle('is-rig-mode', isRigMode);
     actorEl.classList.toggle('is-flipped', body.facing > 0 && !body.fourthWall);
     actorEl.classList.toggle('is-bobbing', Boolean(body.bobbing) && !reducedMotion);
     actorEl.classList.toggle('is-fourth-wall', Boolean(body.fourthWall));
@@ -1928,6 +1949,21 @@ export function createPetOverlay({
     }
 
     updateScenario(dt);
+    const rigPose = (!body.isScene && !body.fourthWall)
+      ? resolveRigPoseKey(currentSpriteName, scenario?.id, scenario?.stage)
+      : null;
+    if (rigPose && rigRenderer.isReady()) {
+      isRigMode = true;
+      const speedNorm = Math.abs(body.vx) > 140 ? 1.45 : 1.0;
+      rigRenderer.stepAndDraw(dt, rigPose, {
+        dragTilt: body.tiltDeg || 0,
+        reducedMotion,
+        hasFocusTarget: Boolean(lastContext.hasFocusTarget),
+        speedNorm,
+      });
+    } else {
+      isRigMode = false;
+    }
     if (!activeJump && pointer.mode !== 'drag') {
       const relax = 1 - Math.exp(-12 * dt);
       body.squashX = (body.squashX || 1) + (1 - (body.squashX || 1)) * relax;
@@ -2094,6 +2130,7 @@ export function createPetOverlay({
     if (destroyed) return;
     destroyed = true;
     stopLoop();
+    rigRenderer.destroy();
     clearAllProps();
     clearAllEffects();
 
@@ -2130,6 +2167,8 @@ export function createPetOverlay({
       focusKey: lastContext.focusKey || null,
       focusPlatformId: getPrimaryFocusPlatform()?.id || null,
       focusCount: getFocusPlatforms().length,
+      renderMode: isRigMode ? 'rig' : 'sprite',
+      rigReady: rigRenderer.isReady(),
     };
   }
 

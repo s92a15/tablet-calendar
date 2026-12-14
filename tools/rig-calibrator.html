@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Route A Watercolor Rig Calibrator v2</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f6f5f0; color: #2d2520; display: flex; height: 100vh; }
+    .stage-wrap { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; }
+    canvas { border: 1px solid #e2ddd5; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.08); }
+    .panel { width: 320px; padding: 16px; background: #fff; border-left: 1px solid #e2ddd5; overflow-y: auto; font-size: 13px; }
+    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .row label { width: 70px; font-weight: 600; }
+    .row input[type=range] { flex: 1; }
+    .pose-btns, .bg-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    button { padding: 6px 10px; border: 1px solid #d5cec4; border-radius: 6px; background: #fff; cursor: pointer; font-size: 12px; }
+    button.active { background: #d96b43; color: #fff; border-color: #d96b43; }
+    textarea { width: 100%; height: 140px; font-family: monospace; font-size: 11px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="stage-wrap">
+    <canvas id="calCanvas" width="460" height="460"></canvas>
+  </div>
+  <aside class="panel">
+    <h3 style="margin-top:0">Watercolor Rig Calibrator v2</h3>
+    <div class="pose-btns" id="poseBtns"></div>
+    <div class="bg-btns" id="bgBtns">
+      <button type="button" data-bg="warm" class="active">白底 #fffdf9</button>
+      <button type="button" data-bg="dark">深灰 #333333</button>
+      <button type="button" data-bg="checker">棋盤格</button>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="chkGuides" checked /> Guides</label>
+      <button type="button" id="btnExport">Export rig_v2.json</button>
+    </div>
+    <div class="row">
+      <label>Part</label>
+      <select id="partSelect" style="flex:1"></select>
+    </div>
+    <div id="sliders"></div>
+    <textarea id="jsonOut" readonly></textarea>
+  </aside>
+
+  <script type="module">
+    const SIZE = 460;
+    const canvas = document.getElementById('calCanvas');
+    const ctx = canvas.getContext('2d');
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = SIZE * dpr;
+    canvas.height = SIZE * dpr;
+    canvas.style.width = `${SIZE}px`;
+    canvas.style.height = `${SIZE}px`;
+
+    const rig = await fetch('../assets/pet-rig/rig_v2.json').then(r => r.json());
+    const partNames = Object.keys(rig.parts);
+    const images = {};
+    await Promise.all(partNames.map(name => new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => { images[name] = img; resolve(); };
+      img.onerror = () => resolve();
+      img.src = `../assets/pet-rig/parts_v2/${name}.png`;
+    })));
+
+    const POSES = {
+      idle_sit:    { torsoY: 0,   torsoAng: 0.02,  head: 'head_normal',     headAng: 0.02,  fl: 0,     fr: 0,     bl: 0.04,  br: 0.04,  tailBase: -0.10, tailSway: 0.22 },
+      walk:        { torsoY: -2,  torsoAng: -0.04, head: 'head_normal',     headAng: 0.04,  fl: -0.26, fr: 0.24,  bl: 0.26,  br: -0.24, tailBase: -0.14, tailSway: 0.30 },
+      jump_up:     { torsoY: -34, torsoAng: -0.18, head: 'head_curious',    headAng: 0.10,  fl: -0.34, fr: -0.28, bl: 0.36,  br: 0.30,  tailBase: 0.18,  tailSway: -0.25 },
+      petted_purr: { torsoY: 3,   torsoAng: 0.04,  head: 'head_happy_purr', headAng: -0.12, fl: 0.04,  fr: 0.04,  bl: 0.06,  br: 0.06,  tailBase: -0.18, tailSway: 0.35 },
+      drag_dangle: { torsoY: -40, torsoAng: 0.06,  head: 'head_curious',    headAng: -0.08, fl: 0.28,  fr: 0.36,  bl: 0.30,  br: 0.36,  tailBase: 0.42,  tailSway: 0.28 },
+      focus_look:  { torsoY: 0,   torsoAng: -0.02, head: 'head_curious',    headAng: -0.14, fl: -0.04, fr: 0.04,  bl: 0.03,  br: 0.03,  tailBase: -0.20, tailSway: -0.24, targetDot: true },
+      sleepy_doze: { torsoY: 4,   torsoAng: 0.05,  head: 'head_sleepy',     headAng: 0.08,  fl: 0.04,  fr: 0.04,  bl: 0.05,  br: 0.05,  tailBase: -0.08, tailSway: 0.12 }
+    };
+
+    let currentPose = 'idle_sit';
+    let showGuides = true;
+    let currentBg = 'warm';
+
+    function drawBackground(bg) {
+      if (bg === 'dark') {
+        ctx.fillStyle = '#333333';
+        ctx.fillRect(0, 0, SIZE, SIZE);
+      } else if (bg === 'checker') {
+        const s = 16;
+        for (let y = 0; y < SIZE; y += s) {
+          for (let x = 0; x < SIZE; x += s) {
+            ctx.fillStyle = ((x / s + y / s) % 2 === 0) ? '#e5e5e5' : '#cccccc';
+            ctx.fillRect(x, y, s, s);
+          }
+        }
+      } else {
+        ctx.fillStyle = '#fffdf9';
+        ctx.fillRect(0, 0, SIZE, SIZE);
+      }
+    }
+
+    function drawPart(name, worldX, worldY, angle, scaleMult = 1, guides = false) {
+      const img = images[name];
+      const cfg = rig.parts[name];
+      if (!img || !cfg) return;
+      const s = cfg.scale * scaleMult;
+      const w = img.naturalWidth * s;
+      const h = img.naturalHeight * s;
+      const px = w * cfg.pivotX;
+      const py = h * cfg.pivotY;
+      ctx.save();
+      ctx.translate(worldX, worldY);
+      ctx.rotate(angle);
+      ctx.drawImage(img, -px, -py, w, h);
+      if (guides) {
+        ctx.strokeStyle = '#1d4ed8';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-6, 0); ctx.lineTo(6, 0);
+        ctx.moveTo(0, -6); ctx.lineTo(0, 6);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 18-strip smooth curved tail renderer (root at bottom, tip at top, 2px overlap)
+    function drawCurvedTail(worldX, worldY, baseAng, sway, scaleMult = 1, guides = false) {
+      const img = images.tail;
+      const cfg = rig.parts.tail;
+      if (!img || !cfg) return;
+      const STRIPS = 18;
+      const s = cfg.scale * scaleMult;
+      const w = img.naturalWidth * s;
+      const h = img.naturalHeight * s;
+      const px = w * cfg.pivotX;
+      const py = h * cfg.pivotY;
+
+      const srcH = img.naturalHeight / STRIPS;
+      const dstH = h / STRIPS;
+
+      ctx.save();
+      ctx.translate(worldX, worldY);
+      for (let i = 0; i < STRIPS; i++) {
+        // i = 0 is bottom (root), i = STRIPS-1 is top (tip)
+        const t = i / (STRIPS - 1);
+        const stripAng = baseAng + sway * Math.pow(t, 1.6);
+        const sy = img.naturalHeight - (i + 1) * srcH;
+        const dy = h - (i + 1) * dstH - py;
+        const ovSrc = i < STRIPS - 1 ? 2 : 0;
+        const ovDst = ovSrc * s;
+
+        ctx.save();
+        ctx.rotate(stripAng);
+        ctx.drawImage(
+          img,
+          0, Math.max(0, sy - ovSrc), img.naturalWidth, srcH + ovSrc,
+          -px, dy - ovDst, w, dstH + ovDst
+        );
+        ctx.restore();
+      }
+      if (guides) {
+        ctx.strokeStyle = '#1d4ed8';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-6, 0); ctx.lineTo(6, 0);
+        ctx.moveTo(0, -6); ctx.lineTo(0, 6);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function renderPose(poseName = currentPose, opts = {}) {
+      currentPose = POSES[poseName] ? poseName : 'idle_sit';
+      const p = POSES[currentPose];
+      const guides = opts.showGuides !== undefined ? opts.showGuides : showGuides;
+      const bg = opts.bg || currentBg;
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, SIZE, SIZE);
+      drawBackground(bg);
+
+      const feetY = 375;
+      const zoom = 1.72;
+      const rootX = 225;
+      const rootY = feetY + p.torsoY * zoom * 0.5;
+
+      // Ground shadow
+      ctx.fillStyle = bg === 'dark' ? 'rgba(0, 0, 0, 0.28)' : 'rgba(70, 50, 40, 0.10)';
+      ctx.beginPath();
+      ctx.ellipse(rootX, feetY + 2, 74, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const tCfg = rig.parts.torso;
+      const tx = rootX + tCfg.x * zoom;
+      const ty = rootY + tCfg.y * zoom;
+
+      function fromTorso(lx, ly) {
+        const c = Math.cos(p.torsoAng), s = Math.sin(p.torsoAng);
+        return {
+          x: tx + (lx * c - ly * s) * zoom,
+          y: ty + (lx * s + ly * c) * zoom
+        };
+      }
+
+      // 1. ALL 4 legs + curved tail BEHIND torso (zero shoulder/hip seams or bulges)
+      const brPos = fromTorso(rig.parts.leg_back_r.x, rig.parts.leg_back_r.y);
+      drawPart('leg_back_r', brPos.x, brPos.y, p.torsoAng + p.br, zoom, guides);
+
+      const tailPos = fromTorso(rig.parts.tail.x, rig.parts.tail.y);
+      drawCurvedTail(tailPos.x, tailPos.y, p.torsoAng + p.tailBase, p.tailSway, zoom, guides);
+
+      const frPos = fromTorso(rig.parts.leg_front_r.x, rig.parts.leg_front_r.y);
+      drawPart('leg_front_r', frPos.x, frPos.y, p.torsoAng + p.fr, zoom, guides);
+
+      const blPos = fromTorso(rig.parts.leg_back_l.x, rig.parts.leg_back_l.y);
+      drawPart('leg_back_l', blPos.x, blPos.y, p.torsoAng + p.bl, zoom, guides);
+
+      const flPos = fromTorso(rig.parts.leg_front_l.x, rig.parts.leg_front_l.y);
+      drawPart('leg_front_l', flPos.x, flPos.y, p.torsoAng + p.fl, zoom, guides);
+
+      // 2. Intact fluffy torso covers all 4 leg roots seamlessly
+      drawPart('torso', tx, ty, p.torsoAng, zoom, guides);
+
+      // 3. Unified expression head
+      const hCfg = rig.parts[p.head] || rig.parts.head_normal;
+      const hPos = fromTorso(hCfg.x, hCfg.y);
+      drawPart(p.head, hPos.x, hPos.y, p.torsoAng + p.headAng, zoom, guides);
+
+      if (p.targetDot) {
+        ctx.fillStyle = '#e0533c';
+        ctx.beginPath();
+        ctx.arc(385, 76, 10, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (guides) {
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(20, feetY); ctx.lineTo(SIZE - 20, feetY);
+        ctx.stroke();
+        ctx.fillStyle = '#dc2626';
+        ctx.font = 'bold 11px monospace';
+        ctx.fillText('feetY === body.y', 24, feetY - 6);
+      }
+      ctx.restore();
+    }
+
+    function getBounds() {
+      const w = canvas.width, h = canvas.height;
+      const data = ctx.getImageData(0, 0, w, h).data;
+      const bgR = data[0], bgG = data[1], bgB = data[2];
+      let minX = w, minY = h, maxX = 0, maxY = 0;
+      for (let y = 0; y < h; y += 2) {
+        for (let x = 0; x < w; x += 2) {
+          const idx = (y * w + x) * 4;
+          const dr = Math.abs(data[idx] - bgR);
+          const dg = Math.abs(data[idx + 1] - bgG);
+          const db = Math.abs(data[idx + 2] - bgB);
+          if (dr + dg + db > 36) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      return {
+        minX: Math.round(minX / dpr),
+        minY: Math.round(minY / dpr),
+        maxX: Math.round(maxX / dpr),
+        maxY: Math.round(maxY / dpr)
+      };
+    }
+
+    // UI wiring
+    const poseBtns = document.getElementById('poseBtns');
+    Object.keys(POSES).forEach(name => {
+      const b = document.createElement('button');
+      b.textContent = name;
+      b.className = name === currentPose ? 'active' : '';
+      b.onclick = () => {
+        poseBtns.querySelectorAll('button').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        renderPose(name);
+      };
+      poseBtns.appendChild(b);
+    });
+
+    document.querySelectorAll('#bgBtns button').forEach(b => {
+      b.onclick = () => {
+        document.querySelectorAll('#bgBtns button').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        currentBg = b.dataset.bg;
+        renderPose(currentPose);
+      };
+    });
+
+    const partSel = document.getElementById('partSelect');
+    partNames.forEach(n => {
+      const opt = document.createElement('option');
+      opt.value = n; opt.textContent = n;
+      partSel.appendChild(opt);
+    });
+
+    function buildSliders() {
+      const name = partSel.value;
+      const cfg = rig.parts[name];
+      const box = document.getElementById('sliders');
+      box.innerHTML = '';
+      [['x', -80, 80, 1], ['y', -80, 80, 1], ['pivotX', 0, 1, 0.02], ['pivotY', 0, 1, 0.02], ['scale', 0.02, 0.25, 0.002]].forEach(([k, min, max, step]) => {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.innerHTML = `<label>${k}</label><input type="range" min="${min}" max="${max}" step="${step}" value="${cfg[k]}"><span>${cfg[k]}</span>`;
+        const inp = row.querySelector('input');
+        const sp = row.querySelector('span');
+        inp.oninput = () => {
+          cfg[k] = parseFloat(inp.value);
+          sp.textContent = cfg[k];
+          renderPose(currentPose);
+        };
+        box.appendChild(row);
+      });
+    }
+    partSel.onchange = buildSliders;
+    buildSliders();
+
+    document.getElementById('chkGuides').onchange = (e) => {
+      showGuides = e.target.checked;
+      renderPose(currentPose);
+    };
+    document.getElementById('btnExport').onclick = () => {
+      document.getElementById('jsonOut').value = JSON.stringify(rig, null, 2);
+    };
+
+    window.__calibrator = { renderPose, rig, getBounds };
+    renderPose('idle_sit', { showGuides: true, bg: 'warm' });
+  </script>
+</body>
+</html>

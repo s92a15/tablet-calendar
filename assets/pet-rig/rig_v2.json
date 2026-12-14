@@ -1,0 +1,87 @@
+{
+  "version": 2.1,
+  "baseHeight": 124,
+  "localFootY": 0,
+  "parts": {
+    "torso": {
+      "x": 0,
+      "y": -44,
+      "pivotX": 0.5,
+      "pivotY": 0.55,
+      "scale": 0.082,
+      "zIndex": 10
+    },
+    "head_normal": {
+      "x": -40,
+      "y": -16,
+      "pivotX": 0.52,
+      "pivotY": 0.78,
+      "scale": 0.145,
+      "zIndex": 20
+    },
+    "head_happy_purr": {
+      "x": -40,
+      "y": -16,
+      "pivotX": 0.52,
+      "pivotY": 0.78,
+      "scale": 0.145,
+      "zIndex": 20
+    },
+    "head_sleepy": {
+      "x": -40,
+      "y": -16,
+      "pivotX": 0.52,
+      "pivotY": 0.78,
+      "scale": 0.145,
+      "zIndex": 20
+    },
+    "head_curious": {
+      "x": -40,
+      "y": -16,
+      "pivotX": 0.52,
+      "pivotY": 0.78,
+      "scale": 0.145,
+      "zIndex": 20
+    },
+    "tail": {
+      "x": 44,
+      "y": -6,
+      "pivotX": 0.35,
+      "pivotY": 0.88,
+      "scale": 0.125,
+      "zIndex": 5
+    },
+    "leg_front_l": {
+      "x": -26,
+      "y": 14,
+      "pivotX": 0.48,
+      "pivotY": 0.22,
+      "scale": 0.088,
+      "zIndex": 8
+    },
+    "leg_front_r": {
+      "x": -10,
+      "y": 13,
+      "pivotX": 0.48,
+      "pivotY": 0.22,
+      "scale": 0.084,
+      "zIndex": 6
+    },
+    "leg_back_l": {
+      "x": 36,
+      "y": 13,
+      "pivotX": 0.50,
+      "pivotY": 0.24,
+      "scale": 0.082,
+      "zIndex": 7
+    },
+    "leg_back_r": {
+      "x": 20,
+      "y": 12,
+      "pivotX": 0.50,
+      "pivotY": 0.24,
+      "scale": 0.076,
+      "zIndex": 4
+    }
+  }
+}
