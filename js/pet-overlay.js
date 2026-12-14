@@ -321,6 +321,9 @@ export function createPetOverlay({
     grounded: true,
     platformId: '__floor__',
     scale: 1,
+    squashX: 1,
+    squashY: 1,
+    tiltDeg: 0,
     offsetY: 0,
     bobbing: false,
     fourthWall: false,
@@ -725,37 +728,43 @@ export function createPetOverlay({
         );
     const landingY = targetPlat.top;
 
-    if (reducedMotion) {
-      body.x = landingX;
-      body.y = landingY;
-      body.vx = 0;
-      body.vy = 0;
-      body.onGround = true;
-      body.grounded = true;
-      body.platformId = targetPlat.id;
-      activeJump = null;
-      setSprite('idle_sit');
-      return;
-    }
+    const startX = body.x;
+    const startY = body.y;
+    const dx = landingX - startX;
+    const arcHeight = clamp(Math.abs(dx) * 0.22 + Math.max(0, startY - landingY) * 0.25 + 64, 68, 175);
+    const apexY = Math.max(PET_HEIGHT + 6, Math.min(startY, landingY) - arcHeight);
+    const rise = Math.max(20, startY - apexY);
+    const fall = Math.max(20, landingY - apexY);
+    const baseFlight = Math.sqrt((2 * rise) / GRAVITY) + Math.sqrt((2 * fall) / GRAVITY);
+    const flightDuration = clamp(baseFlight, 0.52, 0.96);
+    const tUp = flightDuration * (Math.sqrt(rise) / (Math.sqrt(rise) + Math.sqrt(fall)));
+    const vy0 = (-2 * rise) / tUp;
+    const gEff = (2 * rise) / (tUp * tUp);
+    const vx = dx / flightDuration;
 
-    const solution = computeJumpSolution(body.x, body.y, landingX, landingY);
-    body.vx = solution.vx;
-    body.vy = solution.vy;
-    body.gravity = solution.gravity;
+    body.facing = landingX >= startX ? 1 : -1;
     body.onGround = false;
     body.grounded = false;
-    body.facing = landingX >= body.x ? 1 : -1;
+    body.isScene = false;
+    body.vx = vx;
+    body.vy = vy0;
+    body.gravity = gEff;
 
     activeJump = {
-      startX: body.x,
-      startY: body.y,
+      phase: 'crouch',
+      crouchDuration: 0.13,
+      elapsed: 0,
+      startX,
+      startY,
       targetX: landingX,
       targetY: landingY,
       targetPlatformId: targetPlat.id,
-      duration: solution.duration,
-      elapsed: 0,
+      flightDuration,
+      vx,
+      vy0,
+      gravity: gEff,
     };
-    setSprite('jump_up');
+    setSprite('pounce_bat');
   }
 
   function queueMultiHopNavigation(targetPlat, finalX = null) {
@@ -818,27 +827,49 @@ export function createPetOverlay({
   function stepActiveJump(dt) {
     if (!activeJump) return false;
 
+    if (activeJump.phase === 'crouch') {
+      activeJump.elapsed += dt;
+      body.x = activeJump.startX;
+      body.y = activeJump.startY;
+      body.squashX = 1.15;
+      body.squashY = 0.80;
+      body.tiltDeg = 0;
+      setSprite('pounce_bat');
+      if (activeJump.elapsed >= activeJump.crouchDuration) {
+        activeJump.phase = 'flight';
+        activeJump.elapsed = 0;
+        setSprite('jump_up');
+      }
+      return true;
+    }
+
     activeJump.elapsed += dt;
-    body.vy += (activeJump.gravity || GRAVITY) * dt;
-    body.x = clamp(body.x + body.vx * dt, PET_HALF_W * 0.5, viewport.width - PET_HALF_W * 0.5);
-    body.y += body.vy * dt;
+    const t = Math.min(activeJump.elapsed, activeJump.flightDuration);
+    body.x = clamp(activeJump.startX + activeJump.vx * t, PET_HALF_W * 0.5, viewport.width - PET_HALF_W * 0.5);
+    body.y = activeJump.startY + activeJump.vy0 * t + 0.5 * activeJump.gravity * t * t;
+    body.vy = activeJump.vy0 + activeJump.gravity * t;
     body.onGround = false;
     body.grounded = false;
 
-    const targetPlat = getPlatformById(activeJump.targetPlatformId) || getFloorPlatform();
-    const t = activeJump.elapsed / Math.max(0.1, activeJump.duration);
+    if (body.vy < -35) {
+      setSprite('jump_up');
+      body.squashX = 0.90;
+      body.squashY = 1.12;
+      body.tiltDeg = body.facing * -8;
+    } else if (body.vy <= 45) {
+      setSprite('jump_up');
+      body.squashX = 1.0;
+      body.squashY = 1.0;
+      body.tiltDeg = 0;
+    } else {
+      setSprite('fall_down');
+      body.squashX = 0.94;
+      body.squashY = 1.06;
+      body.tiltDeg = body.facing * 6;
+    }
 
-    setSprite(body.vy < -25 ? 'jump_up' : 'fall_down');
-
-    const reachedTime = t >= 1;
-    const descendingOntoTarget =
-      body.vy >= 0 &&
-      t >= 0.6 &&
-      body.y >= targetPlat.top - 4 &&
-      body.x >= targetPlat.left - 18 &&
-      body.x <= targetPlat.right + 18;
-
-    if (reachedTime || descendingOntoTarget) {
+    if (activeJump.elapsed >= activeJump.flightDuration) {
+      const targetPlat = getPlatformById(activeJump.targetPlatformId) || getFloorPlatform();
       const margin = Math.min(PET_HALF_W * 0.65, targetPlat.width * 0.25);
       body.x = clamp(activeJump.targetX, targetPlat.left + margin, targetPlat.right - margin);
       body.y = targetPlat.top;
@@ -847,6 +878,9 @@ export function createPetOverlay({
       body.onGround = true;
       body.grounded = true;
       body.platformId = targetPlat.id;
+      body.squashX = 1.18;
+      body.squashY = 0.80;
+      body.tiltDeg = 0;
       activeJump = null;
       setSprite('idle_sit');
     }
@@ -971,6 +1005,9 @@ export function createPetOverlay({
   function finishScenario() {
     clearAllProps();
     body.scale = 1;
+    body.squashX = 1;
+    body.squashY = 1;
+    body.tiltDeg = 0;
     body.offsetY = 0;
     body.bobbing = false;
     body.fourthWall = false;
@@ -986,6 +1023,9 @@ export function createPetOverlay({
     activeJump = null;
     navQueue = [];
     body.scale = 1;
+    body.squashX = 1;
+    body.squashY = 1;
+    body.tiltDeg = 0;
     body.offsetY = 0;
     body.bobbing = false;
     body.fourthWall = false;
@@ -1627,7 +1667,10 @@ export function createPetOverlay({
     const h = body.isScene ? SCENE_HEIGHT : PET_HEIGHT;
     const tx = body.x - w / 2;
     const ty = body.y - h + body.offsetY;
-    actorEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${body.scale.toFixed(3)})`;
+    const sx = (body.scale * (body.squashX || 1)).toFixed(3);
+    const sy = (body.scale * (body.squashY || 1)).toFixed(3);
+    const rot = (body.tiltDeg || 0).toFixed(1);
+    actorEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sx}, ${sy}) rotate(${rot}deg)`;
     actorEl.classList.toggle('is-scene', Boolean(body.isScene));
     actorEl.classList.toggle('is-flipped', body.facing > 0 && !body.fourthWall);
     actorEl.classList.toggle('is-bobbing', Boolean(body.bobbing) && !reducedMotion);
@@ -1651,6 +1694,12 @@ export function createPetOverlay({
     }
 
     updateScenario(dt);
+    if (!activeJump) {
+      const relax = 1 - Math.exp(-12 * dt);
+      body.squashX = (body.squashX || 1) + (1 - (body.squashX || 1)) * relax;
+      body.squashY = (body.squashY || 1) + (1 - (body.squashY || 1)) * relax;
+      body.tiltDeg = (body.tiltDeg || 0) + (0 - (body.tiltDeg || 0)) * relax;
+    }
     updateEffects(dt);
     renderActor();
 
@@ -1771,6 +1820,8 @@ export function createPetOverlay({
       facing: body.facing,
       isScene: Boolean(body.isScene),
       scale: Number(body.scale.toFixed(2)),
+      jumping: Boolean(activeJump),
+      jumpPhase: activeJump ? activeJump.phase : null,
     };
   }
 
