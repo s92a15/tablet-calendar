@@ -12,56 +12,46 @@ import {
 } from './pet-scenarios.js';
 
 const SPRITE_BASE = './assets/pet/sprites/';
+const GIF_BASE = './assets/pet/gifs/';
 const PLATFORM_SELECTOR = '.card, .week-col, .event-row, .tt-lesson';
 
-const SPRITE_NAMES = [
-  'walk_0',
-  'walk_1',
-  'walk_2',
-  'walk_3',
+const GIF_SPRITES = new Set([
   'idle_sit',
+  'walk',
+  'doze_nod',
+  'sleep_curl',
+  'groom_lick',
+  'eat',
+  'drink',
+  'box',
+  'wheel',
+  'plush',
+  'wand',
+  'catnip',
+  'glass_walk',
+  'glass_tap',
+]);
+
+const SPRITE_NAMES = [
+  'idle_sit',
+  'walk',
+  'doze_nod',
+  'sleep_curl',
+  'groom_lick',
+  'eat',
+  'drink',
+  'box',
+  'wheel',
+  'plush',
+  'wand',
+  'catnip',
+  'glass_walk',
+  'glass_tap',
   'jump_up',
   'fall_down',
   'pounce_bat',
-  'doze_nod',
-  'sleep_curl',
-  'eat_bow',
-  'eat_1',
-  'drink_lap',
-  'drink_1',
-  'catnip_roll_1',
-  'catnip_roll_2',
-  'catnip_0',
-  'catnip_1',
-  'groom_lick',
-  'fourth_wall',
   'yarn_ball',
-  'plush_fish',
-  'plush_0',
-  'plush_1',
-  'feather_wand',
-  'wand_0',
-  'wand_1',
-  'cat_wheel',
-  'wheel_0',
-  'wheel_1',
-  'wheel_2',
-  'wheel_3',
-  'cardboard_box',
-  'box_0',
-  'box_1',
-  'box_2',
-  'box_3',
-  'catnip_pot',
-  'food_bowl',
-  'water_bowl',
-  'glass_walk_0',
-  'glass_walk_1',
-  'glass_tap_0',
-  'glass_tap_1',
 ];
-
-const WALK_CYCLE = ['walk_0', 'walk_1', 'walk_2', 'walk_3'];
 
 const DEFAULT_DURATIONS = {
   ledge_tour: 8.5,
@@ -112,7 +102,7 @@ function easeOutCubic(t) {
 }
 
 function spriteUrl(name) {
-  return `${SPRITE_BASE}${name}.webp`;
+  return GIF_SPRITES.has(name) ? `${GIF_BASE}${name}.gif` : `${SPRITE_BASE}${name}.webp`;
 }
 
 function createSvgElement(viewBox, className) {
@@ -355,10 +345,8 @@ export function createPetOverlay({
     spriteImgEl.src = cached ? cached.src : spriteUrl(resolved);
   }
 
-  function getWalkSprite(dt, speedMultiplier = 1) {
-    const cadence = reducedMotion ? 4.5 : 9.5 * speedMultiplier;
-    walkFrameClock = (walkFrameClock + dt * cadence) % 4;
-    return `walk_${Math.floor(walkFrameClock)}`;
+  function getWalkSprite() {
+    return 'walk';
   }
 
   function getPlatformById(id) {
@@ -1336,7 +1324,7 @@ export function createPetOverlay({
       return;
     }
 
-    // 4. Wheel Sprint (Integrated single-sprite wheel_0..3)
+    // 4. Wheel Sprint (Animated GIF)
     if (id === "wheel_sprint") {
       if (scenario.stage === "approach") {
         if (stepNavigation(dt)) return;
@@ -1349,10 +1337,7 @@ export function createPetOverlay({
       }
       if (scenario.stage === "sprint") {
         body.isScene = true;
-        const progress = scenario.phaseTime / data.total;
-        const fps = progress < 0.15 ? 4 : (progress < 0.75 ? 10 : 5);
-        const frame = Math.floor(scenario.phaseTime * (reducedMotion ? 2 : fps)) % 4;
-        setSprite(`wheel_${frame}`);
+        setSprite("wheel");
         if (scenario.phaseTime >= data.total) {
           body.isScene = false;
           setSprite("idle_sit");
@@ -1406,8 +1391,7 @@ export function createPetOverlay({
           const speed = 155;
           body.x = clamp(body.x + Math.sign(dx) * speed * dt, plat.left + 36, plat.right - 36);
           body.y = plat.top;
-          const f = Math.floor(scenario.phaseTime * (reducedMotion ? 2 : 8)) % 4;
-          setSprite(WALK_CYCLE[f]);
+          setSprite("walk");
         } else if (data.batCooldown <= 0) {
           setSprite("pounce_bat");
           data.yarn.vx = body.facing * randRange(160, 260);
@@ -1434,8 +1418,7 @@ export function createPetOverlay({
       }
       if (scenario.stage === "hunt") {
         body.isScene = true;
-        const f = Math.floor(scenario.phaseTime * (reducedMotion ? 1.2 : 2.6)) % 2;
-        setSprite(f === 0 ? "wand_0" : "wand_1");
+        setSprite("wand");
         if (scenario.phaseTime >= data.total) {
           body.isScene = false;
           finishScenario();
@@ -1444,7 +1427,7 @@ export function createPetOverlay({
       }
     }
 
-    // 8. Box Fits Sits (Integrated box_0..3)
+    // 8. Box Fits Sits (Animated GIF)
     if (id === "box_fits_sits") {
       if (scenario.stage === "approach") {
         if (stepNavigation(dt)) return;
@@ -1456,9 +1439,7 @@ export function createPetOverlay({
       }
       if (scenario.stage === "peek") {
         body.isScene = true;
-        const seq = ["box_0", "box_1", "box_2", "box_3", "box_0", "box_2"];
-        const idx = Math.floor(scenario.phaseTime / 3.5) % seq.length;
-        setSprite(seq[idx]);
+        setSprite("box");
         if (scenario.phaseTime >= data.total) {
           body.isScene = false;
           finishScenario();
@@ -1467,7 +1448,7 @@ export function createPetOverlay({
       }
     }
 
-    // 9. Plush Cuddle Kick (Integrated plush_0..1)
+    // 9. Plush Cuddle Kick (Animated GIF)
     if (id === "plush_cuddle_kick") {
       if (scenario.stage === "approach") {
         if (stepNavigation(dt)) return;
@@ -1479,7 +1460,7 @@ export function createPetOverlay({
       }
       if (scenario.stage === "play") {
         body.isScene = true;
-        setSprite(scenario.phaseTime < data.total * 0.55 ? "plush_0" : "plush_1");
+        setSprite("plush");
         if (scenario.phaseTime >= data.total) {
           body.isScene = false;
           finishScenario();
@@ -1488,7 +1469,7 @@ export function createPetOverlay({
       }
     }
 
-    // 10. Catnip Bliss (Integrated catnip_0..1)
+    // 10. Catnip Bliss (Animated GIF)
     if (id === "catnip_bliss") {
       if (scenario.stage === "approach") {
         if (stepNavigation(dt)) return;
@@ -1501,7 +1482,7 @@ export function createPetOverlay({
       }
       if (scenario.stage === "bliss") {
         body.isScene = true;
-        setSprite(scenario.phaseTime < 6 ? "catnip_0" : "catnip_1");
+        setSprite("catnip");
         data.sparkleTimer -= dt;
         if (data.sparkleTimer <= 0) {
           data.sparkleTimer = 2.2;
@@ -1515,7 +1496,7 @@ export function createPetOverlay({
       }
     }
 
-    // 11. Snack Time (Integrated eat_bow / eat_1)
+    // 11. Snack Time (Animated GIF)
     if (id === "snack_time") {
       if (scenario.stage === "approach") {
         if (stepNavigation(dt)) return;
@@ -1527,8 +1508,7 @@ export function createPetOverlay({
       }
       if (scenario.stage === "eat") {
         body.isScene = true;
-        const f = Math.floor(scenario.phaseTime * 1.4) % 2;
-        setSprite(f === 0 ? "eat_bow" : "eat_1");
+        setSprite("eat");
         if (scenario.phaseTime >= data.total) {
           body.isScene = false;
           finishScenario();
@@ -1537,7 +1517,7 @@ export function createPetOverlay({
       }
     }
 
-    // 12. Water Break (Integrated drink_lap / drink_1)
+    // 12. Water Break (Animated GIF)
     if (id === "water_break") {
       if (scenario.stage === "approach") {
         if (stepNavigation(dt)) return;
@@ -1549,8 +1529,7 @@ export function createPetOverlay({
       }
       if (scenario.stage === "drink") {
         body.isScene = true;
-        const f = Math.floor(scenario.phaseTime * 1.4) % 2;
-        setSprite(f === 0 ? "drink_lap" : "drink_1");
+        setSprite("drink");
         if (scenario.phaseTime >= data.total) {
           body.isScene = false;
           finishScenario();
@@ -1620,8 +1599,7 @@ export function createPetOverlay({
       if (scenario.stage === "walk_closer") {
         const t = Math.min(1, scenario.phaseTime / 2.2);
         body.scale = 1 + t * 0.45;
-        const f = Math.floor(scenario.phaseTime * 4) % 2;
-        setSprite(f === 0 ? "glass_walk_0" : "glass_walk_1");
+        setSprite("glass_walk");
         if (t >= 1) {
           scenario.stage = "tap_glass";
           scenario.phaseTime = 0;
@@ -1630,8 +1608,7 @@ export function createPetOverlay({
       }
       if (scenario.stage === "tap_glass") {
         body.scale = 1.45;
-        const f = Math.floor(scenario.phaseTime * 2.2) % 2;
-        setSprite(f === 0 ? "glass_tap_0" : "glass_tap_1");
+        setSprite("glass_tap");
         data.pawTimer -= dt;
         if (data.pawTimer <= 0) {
           data.pawTimer = 3.2;
@@ -1646,8 +1623,7 @@ export function createPetOverlay({
       if (scenario.stage === "walk_back") {
         const t = Math.min(1, scenario.phaseTime / 1.8);
         body.scale = 1.45 - t * 0.45;
-        const f = Math.floor(scenario.phaseTime * 4) % 2;
-        setSprite(f === 0 ? "glass_walk_0" : "glass_walk_1");
+        setSprite("glass_walk");
         if (t >= 1) {
           body.scale = 1;
           body.fourthWall = false;

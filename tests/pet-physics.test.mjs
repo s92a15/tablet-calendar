@@ -295,15 +295,29 @@ test('pickNextScenario enforces anti-repetition, toy diversity, and context boos
 
 test('pet-overlay SPRITE_NAMES exist on disk and all SCENARIO_DEFS + happy_hop are handled', () => {
   const overlaySrc = fs.readFileSync(path.resolve('js/pet-overlay.js'), 'utf8');
+  const gifMatch = overlaySrc.match(/const GIF_SPRITES = new Set\(\[([\s\S]*?)\]\);/);
+  assert.ok(gifMatch, 'GIF_SPRITES set should exist in js/pet-overlay.js');
+  const gifNames = [...gifMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.equal(gifNames.length, 14);
+  for (const g of gifNames) {
+    const p = path.resolve('assets/pet/gifs', `${g}.gif`);
+    assert.ok(fs.existsSync(p), `missing gif asset: assets/pet/gifs/${g}.gif`);
+    const buf = fs.readFileSync(p);
+    assert.ok(buf.length > 1024, `gif too small: ${g}.gif`);
+    assert.ok(buf.slice(0, 3).toString('ascii') === 'GIF', `invalid GIF header: ${g}.gif`);
+  }
+
   const match = overlaySrc.match(/const SPRITE_NAMES = \[([\s\S]*?)\];/);
   assert.ok(match, 'SPRITE_NAMES array should exist in js/pet-overlay.js');
   const names = [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  assert.equal(names.length, 44);
+  assert.equal(names.length, 18);
   for (const name of names) {
-    assert.ok(
-      fs.existsSync(path.resolve('assets/pet/sprites', `${name}.webp`)),
-      `missing sprite asset: assets/pet/sprites/${name}.webp`
-    );
+    if (!gifNames.includes(name)) {
+      assert.ok(
+        fs.existsSync(path.resolve('assets/pet/sprites', `${name}.webp`)),
+        `missing sprite asset: assets/pet/sprites/${name}.webp`
+      );
+    }
   }
   for (const def of SCENARIO_DEFS) {
     assert.ok(overlaySrc.includes(`'${def.id}'`) || overlaySrc.includes(`"${def.id}"`), `missing scenario handler: ${def.id}`);
