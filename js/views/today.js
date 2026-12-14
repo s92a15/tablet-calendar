@@ -285,7 +285,7 @@ function renderTodayEventItem(ev, showAccountTag = false, nowDate = new Date(), 
       <span class="event-time tabular">${escapeHtml(timeText)}</span>
       ${acctTag}
       ${liveBadge}
-      <span class="event-title">${escapeHtml(ev.title)}</span>
+      <span class="event-title">${escapeHtml(ev.isAllDay ? String(ev.title || '').replace(/^全天[:：]\s*/, '') : ev.title)}</span>
       ${ev.location ? `<span class="event-loc">${ICONS.mapPin} ${escapeHtml(ev.location)}</span>` : ''}
     </button>
   `;

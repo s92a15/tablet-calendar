@@ -42,9 +42,10 @@ function fitTodayPage() {
     const body = document.querySelector(`#pageToday ${sel}`);
     if (!body || body.clientHeight <= 0) return;
     binarySearchScale(
-      () => body.scrollHeight <= body.clientHeight + 1,
+      () => body.scrollHeight <= body.clientHeight + 1 &&
+        Array.from(body.querySelectorAll('.event-title, .task-title')).every((el) => el.scrollWidth <= el.clientWidth + 1),
       (v) => body.style.setProperty('--panel-scale', v.toFixed(3)),
-      0.85,
+      0.72,
       1.95
     );
   });

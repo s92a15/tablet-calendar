@@ -232,6 +232,7 @@ const actions = {
   goToPage(idx, instant = false) {
     const target = pages[idx];
     if (!target) return;
+    ignoreSnapUntil = Date.now() + 350;
     if (instant) {
       if (snapRestoreRaf) cancelAnimationFrame(snapRestoreRaf);
       scroller.style.scrollSnapType = 'none';
@@ -853,15 +854,27 @@ function populateSettingsForm() {
 }
 
 // 綁定頂部導覽與對話框
+document.getElementById('settingsCloseBtn')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  settingsDialog?.close();
+});
+document.getElementById('detailCloseBtn')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  detailDialog?.close();
+});
+
 navTabs.forEach((tab) => {
   tab.addEventListener('click', () => {
     pauseAutoFocusTemporarily();
-    actions.goToPage(parseInt(tab.dataset.navPage, 10));
+    actions.goToPage(parseInt(tab.dataset.navPage, 10), true);
   });
 });
 
 bindHorizontalSnapSync(scroller, pages, (idx) => {
-  if (Date.now() > ignoreSnapUntil && idx !== state.ui.activePage) {
+  if (Date.now() < ignoreSnapUntil) return;
+  if (idx !== state.ui.activePage) {
     pauseAutoFocusTemporarily();
   }
   setActiveTab(idx);

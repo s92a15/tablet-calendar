@@ -15,9 +15,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/tokens.css?v=30" />
-  <link rel="stylesheet" href="./css/app.css?v=30" />
-  <link rel="stylesheet" href="./css/pet.css?v=30" />
+  <link rel="stylesheet" href="./css/tokens.css?v=31" />
+  <link rel="stylesheet" href="./css/app.css?v=31" />
+  <link rel="stylesheet" href="./css/pet.css?v=31" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -91,7 +91,7 @@
     <form id="settingsForm" class="dialog-panel">
       <header class="dialog-head">
         <h2 id="settingsDialogTitle">系統與帳號連線設定</h2>
-        <button type="button" class="icon-btn" onclick="document.getElementById('settingsDialog').close()" aria-label="關閉">
+        <button type="button" id="settingsCloseBtn" class="icon-btn" onclick="document.getElementById('settingsDialog').close()" aria-label="關閉">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </header>
@@ -169,7 +169,7 @@
     <div class="dialog-panel">
       <header class="dialog-head">
         <h2 id="detailDialogTitle">詳情</h2>
-        <button type="button" class="icon-btn" onclick="document.getElementById('detailDialog').close()" aria-label="關閉">
+        <button type="button" id="detailCloseBtn" class="icon-btn" onclick="document.getElementById('detailDialog').close()" aria-label="關閉">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </header>
@@ -181,6 +181,6 @@
 
   <div id="toastBox" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=30"></script>
+  <script type="module" src="./js/app.js?v=31"></script>
 </body>
 </html>

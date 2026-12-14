@@ -509,7 +509,7 @@ export function getDemoPersonalData(now = new Date()) {
         calendarId: 'demo-family',
         calendarName: '家庭生活（預覽）',
         calendarColor: '#10b981',
-        title: '全天：環境整潔評比週',
+        title: '環境整潔評比週',
         description: '',
         location: '',
         start: mkIso(1, 0, 0),
