@@ -8,7 +8,22 @@ export const RIG_SPRITE_MODES = new Set([
   'doze_nod',
   'petted_purr',
   'drag_dangle',
+  'eat',
+  'drink',
+  'wheel',
+  'box',
+  'wand',
 ]);
+
+const PROP_NAMES = [
+  'box_back',
+  'box_front',
+  'wheel_ring',
+  'wheel_stand',
+  'food_bowl',
+  'water_bowl',
+  'feather_wand',
+];
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -40,10 +55,10 @@ export function computeRigPoseFrame(poseKey, timeSec = 0, opts = {}) {
       torsoAng: -0.04 + Math.cos(w) * 0.02,
       head: 'head_normal',
       headAng: 0.03 - Math.cos(w) * 0.025,
-      fl: -s * 0.28,
-      fr: s * 0.26,
-      bl: s * 0.28,
-      br: -s * 0.26,
+      fl: clamp(-s * 0.28, -0.40, 0.40),
+      fr: clamp(s * 0.26, -0.40, 0.40),
+      bl: clamp(s * 0.28, -0.40, 0.40),
+      br: clamp(-s * 0.26, -0.40, 0.40),
       tailBase: -0.14,
       tailSway: 0.22 + Math.sin(w * 0.5) * 0.18,
     };
@@ -86,7 +101,7 @@ export function computeRigPoseFrame(poseKey, timeSec = 0, opts = {}) {
       torsoAng: 0.06,
       head: 'head_curious',
       headAng: -0.08,
-      fl: -0.34 + w * 0.12,
+      fl: clamp(-0.34 + w * 0.12, -0.40, 0.40),
       fr: 0.12,
       bl: 0.14,
       br: 0.10,
@@ -143,6 +158,108 @@ export function computeRigPoseFrame(poseKey, timeSec = 0, opts = {}) {
     };
   }
 
+  if (poseKey === 'eat') {
+    const chew = Math.sin(t * 7.5);
+    const happyPhase = Math.sin(t * 2.0) >= 0;
+    return {
+      torsoY: -2 + chew * 0.8,
+      torsoAng: -0.22 + chew * 0.02,
+      head: happyPhase ? 'head_happy_purr' : 'head_normal',
+      headAng: -0.24 + chew * 0.08,
+      fl: 0.10,
+      fr: 0.08,
+      bl: -0.06,
+      br: -0.06,
+      tailBase: -0.12,
+      tailSway: 0.16 + Math.sin(t * 2.6) * 0.14,
+    };
+  }
+
+  if (poseKey === 'drink') {
+    const lap = Math.sin(t * 8.5);
+    return {
+      torsoY: -1.5 + lap * 0.6,
+      torsoAng: -0.23 + lap * 0.015,
+      head: 'head_normal',
+      headAng: -0.26 + lap * 0.07,
+      fl: 0.10,
+      fr: 0.08,
+      bl: -0.06,
+      br: -0.06,
+      tailBase: -0.10,
+      tailSway: 0.12 + Math.sin(t * 1.8) * 0.10,
+    };
+  }
+
+  if (poseKey === 'wheel') {
+    const wheelSpeedNorm = 1.75;
+    const w = t * (7.8 * wheelSpeedNorm);
+    const s = Math.sin(w);
+    const c = Math.cos(w);
+    return {
+      torsoY: -8 - Math.abs(s) * 2.4,
+      torsoAng: -0.06 + c * 0.025,
+      head: 'head_curious',
+      headAng: -0.04 - c * 0.03,
+      fl: clamp(-s * 0.36, -0.40, 0.40),
+      fr: clamp(s * 0.36, -0.40, 0.40),
+      bl: clamp(s * 0.36, -0.40, 0.40),
+      br: clamp(-s * 0.36, -0.40, 0.40),
+      tailBase: 0.32 + Math.sin(w * 0.5) * 0.06,
+      tailSway: -0.26 + Math.sin(w * 0.5) * 0.14,
+    };
+  }
+
+  if (poseKey === 'box') {
+    const peek = Math.sin(t * 1.8);
+    return {
+      torsoY: -4 + Math.sin(t * 2.2) * 0.8,
+      torsoAng: 0.02 + peek * 0.02,
+      head: 'head_curious',
+      headAng: -0.04 + peek * 0.10,
+      fl: 0.04,
+      fr: 0.04,
+      bl: 0.04,
+      br: 0.04,
+      tailBase: -0.28,
+      tailSway: 0.22 + Math.sin(t * 2.4) * 0.18,
+    };
+  }
+
+  if (poseKey === 'wand') {
+    const track = Math.sin(t * 2.6);
+    const swatCycle = Math.pow(Math.max(0, Math.sin(t * 3.8)), 3);
+    return {
+      torsoY: -1 - swatCycle * 2.5,
+      torsoAng: 0.14 + swatCycle * 0.06,
+      head: 'head_curious',
+      headAng: 0.22 + track * 0.08,
+      fl: clamp(0.28 + swatCycle * 0.42, -0.40, 0.70),
+      fr: -0.05,
+      bl: 0.06,
+      br: 0.06,
+      tailBase: -0.18,
+      tailSway: 0.24 + Math.sin(t * 3.2) * 0.20,
+    };
+  }
+
+  if (poseKey === 'groom_lick') {
+    const lick = Math.sin(t * 5.2);
+    const pawWave = Math.max(0, lick);
+    return {
+      torsoY: 3.5 + lick * 0.6,
+      torsoAng: 0.08 + lick * 0.02,
+      head: 'head_sleepy',
+      headAng: 0.12 + pawWave * 0.10,
+      fl: clamp(-0.28 - pawWave * 0.10, -0.40, 0.40),
+      fr: 0.06,
+      bl: 0.05,
+      br: 0.05,
+      tailBase: -0.10,
+      tailSway: 0.12 + Math.sin(t * 1.6) * 0.10,
+    };
+  }
+
   // Default: idle_sit
   return {
     torsoY: Math.sin(t * 2.2) * 1.4,
@@ -161,14 +278,16 @@ export function computeRigPoseFrame(poseKey, timeSec = 0, opts = {}) {
 export function createPetRigRenderer({
   rigUrl = './assets/pet-rig/rig_v2.json',
   partsBaseUrl = './assets/pet-rig/parts_v2/',
+  propsBaseUrl = './assets/pet-rig/props/',
   canvas,
-  width = 160,
-  height = 150,
+  width = 220,
+  height = 195,
 } = {}) {
   let destroyed = false;
   let ready = false;
   let rig = null;
   const images = {};
+  const propImages = {};
   let elapsed = 0;
   let current = computeRigPoseFrame('idle_sit', 0);
 
@@ -181,7 +300,7 @@ export function createPetRigRenderer({
     canvas.style.height = `${height}px`;
   }
 
-  // Preload rig.json + 10 native-alpha PNG parts
+  // Preload rig.json + native-alpha PNG parts
   if (typeof fetch === 'function' && typeof Image !== 'undefined') {
     fetch(rigUrl)
       .then((res) => (res && res.ok ? res.json() : null))
@@ -213,6 +332,19 @@ export function createPetRigRenderer({
       .catch(() => {
         ready = false;
       });
+
+    // Preload 7 native-alpha prop PNGs (individual failures do not block overall ready)
+    PROP_NAMES.forEach((propName) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        if (!destroyed) {
+          propImages[propName] = img;
+        }
+      };
+      img.onerror = () => {};
+      img.src = `${propsBaseUrl}${propName}.png`;
+    });
   }
 
   function drawPart(name, worldX, worldY, angle, scaleMult) {
@@ -272,9 +404,83 @@ export function createPetRigRenderer({
     ctx.restore();
   }
 
+  function drawProp(name, x, y, targetWidth, pivotX = 0.5, pivotY = 1, angle = 0) {
+    const img = propImages[name];
+    if (!img || !ctx || !img.naturalWidth || !img.naturalHeight) return;
+    const scale = targetWidth / img.naturalWidth;
+    const w = img.naturalWidth * scale;
+    const h = img.naturalHeight * scale;
+    const px = w * pivotX;
+    const py = h * pivotY;
+    ctx.save();
+    ctx.translate(x, y);
+    if (angle !== 0) {
+      ctx.rotate(angle);
+    }
+    ctx.drawImage(img, -px, -py, w, h);
+    ctx.restore();
+  }
+
+  function drawWaterRipples(cx, cy, tSec) {
+    if (!ctx) return;
+    const RING_COUNT = 2;
+    ctx.save();
+    for (let i = 0; i < RING_COUNT; i++) {
+      const phase = (tSec * 1.15 + i / RING_COUNT) % 1;
+      const rx = 5 + phase * 13;
+      const ry = 1.6 + phase * 4.2;
+      const alpha = (1 - phase) * 0.45;
+      ctx.strokeStyle = `rgba(140, 215, 255, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawBackProp(poseKey, rootX, feetY, animTime) {
+    if (poseKey === 'wheel') {
+      drawProp('wheel_stand', rootX, feetY + 2, 134, 0.5, 1, 0);
+      const ringAngle = animTime * 2.8;
+      drawProp('wheel_ring', rootX, feetY - 88, 160, 0.5, 0.5, ringAngle);
+      return;
+    }
+
+    if (poseKey === 'box') {
+      drawProp('box_back', rootX, feetY + 2, 142, 0.5, 1, 0);
+    }
+  }
+
+  function drawFrontProp(poseKey, rootX, feetY, animTime) {
+    if (poseKey === 'box') {
+      drawProp('box_front', rootX, feetY + 2, 143, 0.5, 1, 0);
+      return;
+    }
+
+    if (poseKey === 'eat') {
+      drawProp('food_bowl', rootX - 50, feetY + 3, 56, 0.5, 1, 0);
+      return;
+    }
+
+    if (poseKey === 'drink') {
+      drawProp('water_bowl', rootX - 50, feetY + 3, 54, 0.5, 1, 0);
+      drawWaterRipples(rootX - 50, feetY - 21, animTime);
+      return;
+    }
+
+    if (poseKey === 'wand') {
+      const swing = 0.28 + Math.sin(animTime * 2.6) * 0.16;
+      drawProp('feather_wand', -14, 18, 120, 0.08, 0.08, swing);
+    }
+  }
+
   function stepAndDraw(dt, poseKey, opts = {}) {
     if (!ready || !ctx || !rig || destroyed) return false;
+    const reduced = Boolean(opts.reducedMotion);
     elapsed += Math.min(0.05, Math.max(0, dt || 0));
+    const animTime = reduced ? 0 : elapsed;
+
     const target = computeRigPoseFrame(poseKey, elapsed, opts);
     const blend = 1 - Math.exp(-14 * Math.min(0.05, Math.max(0.001, dt || 0.016)));
 
@@ -293,52 +499,80 @@ export function createPetRigRenderer({
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, width, height);
 
-    const feetY = height - 4;
+    const feetY = height - 6;
     const zoom = 0.82;
     const rootX = width * 0.5;
     const rootY = feetY + current.torsoY * zoom * 0.5;
 
-    if (poseKey !== 'jump_up' && poseKey !== 'fall_down' && poseKey !== 'drag_dangle') {
+    // Ground shadow
+    if (
+      poseKey !== 'jump_up' &&
+      poseKey !== 'fall_down' &&
+      poseKey !== 'drag_dangle'
+    ) {
+      const shadowRx = poseKey === 'box' || poseKey === 'wheel' ? 54 : 34;
       ctx.fillStyle = 'rgba(70, 50, 40, 0.11)';
       ctx.beginPath();
-      ctx.ellipse(rootX, feetY + 1, 34, 5.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(rootX, feetY + 1, shadowRx, 5.5, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
+    // Layer 1: Back Prop
+    drawBackProp(poseKey, rootX, feetY, animTime);
+
+    // Layer 2: Cat Rig
+    const catZoom = poseKey === 'wheel' ? 0.72 : zoom;
+    const catFeetY = poseKey === 'wheel' ? feetY - 24 : feetY;
+    const catRootY = catFeetY + current.torsoY * catZoom * 0.5;
     const tCfg = rig.parts.torso;
-    const tx = rootX + tCfg.x * zoom;
-    const ty = rootY + tCfg.y * zoom;
+    const tx = rootX + tCfg.x * catZoom;
+    const ty = catRootY + tCfg.y * catZoom;
 
     function fromTorso(lx, ly) {
       const c = Math.cos(current.torsoAng);
       const s = Math.sin(current.torsoAng);
       return {
-        x: tx + (lx * c - ly * s) * zoom,
-        y: ty + (lx * s + ly * c) * zoom,
+        x: tx + (lx * c - ly * s) * catZoom,
+        y: ty + (lx * s + ly * c) * catZoom,
       };
     }
 
-    // Exact v2.1 draw order: all 4 legs + curved tail behind intact torso, then head
-    const brPos = fromTorso(rig.parts.leg_back_r.x, rig.parts.leg_back_r.y);
-    drawPart('leg_back_r', brPos.x, brPos.y, current.torsoAng + current.br, zoom);
+    ctx.save();
+    if (poseKey === 'box') {
+      ctx.beginPath();
+      ctx.rect(0, 0, width, feetY - 22);
+      ctx.clip();
+    }
+
+    // Exact v2.1 draw order: all 4 legs (skipped in box) + curved tail behind intact torso, then head
+    if (poseKey !== 'box') {
+      const brPos = fromTorso(rig.parts.leg_back_r.x, rig.parts.leg_back_r.y);
+      drawPart('leg_back_r', brPos.x, brPos.y, current.torsoAng + current.br, catZoom);
+    }
 
     const tailPos = fromTorso(rig.parts.tail.x, rig.parts.tail.y);
-    drawCurvedTail(tailPos.x, tailPos.y, current.torsoAng + current.tailBase, current.tailSway, zoom);
+    drawCurvedTail(tailPos.x, tailPos.y, current.torsoAng + current.tailBase, current.tailSway, catZoom);
 
-    const frPos = fromTorso(rig.parts.leg_front_r.x, rig.parts.leg_front_r.y);
-    drawPart('leg_front_r', frPos.x, frPos.y, current.torsoAng + current.fr, zoom);
+    if (poseKey !== 'box') {
+      const frPos = fromTorso(rig.parts.leg_front_r.x, rig.parts.leg_front_r.y);
+      drawPart('leg_front_r', frPos.x, frPos.y, current.torsoAng + current.fr, catZoom);
 
-    const blPos = fromTorso(rig.parts.leg_back_l.x, rig.parts.leg_back_l.y);
-    drawPart('leg_back_l', blPos.x, blPos.y, current.torsoAng + current.bl, zoom);
+      const blPos = fromTorso(rig.parts.leg_back_l.x, rig.parts.leg_back_l.y);
+      drawPart('leg_back_l', blPos.x, blPos.y, current.torsoAng + current.bl, catZoom);
 
-    const flPos = fromTorso(rig.parts.leg_front_l.x, rig.parts.leg_front_l.y);
-    drawPart('leg_front_l', flPos.x, flPos.y, current.torsoAng + current.fl, zoom);
+      const flPos = fromTorso(rig.parts.leg_front_l.x, rig.parts.leg_front_l.y);
+      drawPart('leg_front_l', flPos.x, flPos.y, current.torsoAng + current.fl, catZoom);
+    }
 
-    drawPart('torso', tx, ty, current.torsoAng, zoom);
+    drawPart('torso', tx, ty, current.torsoAng, catZoom);
 
     const hCfg = rig.parts[current.head] || rig.parts.head_normal;
     const hPos = fromTorso(hCfg.x, hCfg.y);
-    drawPart(current.head, hPos.x, hPos.y, current.torsoAng + current.headAng, zoom);
+    drawPart(current.head, hPos.x, hPos.y, current.torsoAng + current.headAng, catZoom);
+    ctx.restore();
+
+    // Layer 3: Front Prop
+    drawFrontProp(poseKey, rootX, feetY, animTime);
 
     ctx.restore();
     return true;

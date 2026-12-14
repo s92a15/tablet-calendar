@@ -1949,7 +1949,7 @@ export function createPetOverlay({
     }
 
     updateScenario(dt);
-    const rigPose = (!body.isScene && !body.fourthWall)
+    const rigPose = (!body.fourthWall)
       ? resolveRigPoseKey(currentSpriteName, scenario?.id, scenario?.stage)
       : null;
     if (rigPose && rigRenderer.isReady()) {

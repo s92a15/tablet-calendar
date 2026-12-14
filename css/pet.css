@@ -87,8 +87,8 @@
   position: absolute;
   left: 50%;
   bottom: 0;
-  width: 160px;
-  height: 150px;
+  width: 220px;
+  height: 195px;
   transform: translateX(-50%);
   pointer-events: none;
   user-select: none;
