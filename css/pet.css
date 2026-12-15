@@ -105,7 +105,12 @@
 }
 
 .pet-actor.is-rig-mode .pet-sprite-img {
-  opacity: 0;
+  display: none;
+}
+
+.pet-sprite-img:not([src]),
+.pet-sprite-img[src=""] {
+  display: none;
 }
 
 .pet-actor.is-bobbing .pet-sprite-btn {

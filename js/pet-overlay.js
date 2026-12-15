@@ -304,12 +304,24 @@ export function createPetOverlay({
   const rigRenderer = createPetRigRenderer({ canvas: rigCanvasEl });
   let isRigMode = false;
 
+  const FALLBACK_PRELOAD_NAMES = new Set([
+    'groom_lick',
+    'sleep_curl',
+    'plush',
+    'catnip',
+    'glass_walk',
+    'glass_tap',
+    'glass_walk_back',
+    'yarn_ball',
+  ]);
   const spriteCache = new Map();
-  for (const name of SPRITE_NAMES) {
+  function ensureSpriteCached(name) {
+    if (!name || spriteCache.has(name)) return spriteCache.get(name);
     const img = new Image();
     img.decoding = 'async';
     img.src = spriteUrl(name);
     spriteCache.set(name, img);
+    return img;
   }
 
   const reducedMotionQuery =
@@ -395,8 +407,6 @@ export function createPetOverlay({
     const resolved = SPRITE_NAMES.includes(name) ? name : 'idle_sit';
     if (currentSpriteName === resolved) return;
     currentSpriteName = resolved;
-    const cached = spriteCache.get(resolved);
-    spriteImgEl.src = cached ? cached.src : spriteUrl(resolved);
   }
 
   function getWalkSprite() {
@@ -1900,6 +1910,15 @@ export function createPetOverlay({
     const rot = (body.tiltDeg || 0).toFixed(1);
     actorEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sx}, ${sy}) rotate(${rot}deg)`;
     actorEl.classList.toggle('is-rig-mode', isRigMode);
+    if (!isRigMode && FALLBACK_PRELOAD_NAMES.has(currentSpriteName)) {
+      const targetUrl = spriteUrl(currentSpriteName);
+      if (spriteImgEl.getAttribute('src') !== targetUrl) {
+        ensureSpriteCached(currentSpriteName);
+        spriteImgEl.src = targetUrl;
+      }
+    } else if (spriteImgEl.hasAttribute('src')) {
+      spriteImgEl.removeAttribute('src');
+    }
     actorEl.classList.toggle('is-flipped', body.facing > 0 && !body.fourthWall);
     actorEl.classList.toggle('is-bobbing', Boolean(body.bobbing) && !reducedMotion);
     actorEl.classList.toggle('is-fourth-wall', Boolean(body.fourthWall));

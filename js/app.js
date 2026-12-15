@@ -229,10 +229,10 @@ function runAutoFocusCheck(force = false) {
 let snapRestoreRaf = 0;
 
 const actions = {
-  goToPage(idx, instant = false) {
+  goToPage(idx, instant = false, holdMs = instant ? 350 : 950) {
     const target = pages[idx];
     if (!target) return;
-    ignoreSnapUntil = Date.now() + 350;
+    ignoreSnapUntil = Math.max(ignoreSnapUntil, Date.now() + holdMs);
     if (instant) {
       if (snapRestoreRaf) cancelAnimationFrame(snapRestoreRaf);
       scroller.style.scrollSnapType = 'none';
@@ -532,12 +532,28 @@ async function syncSchoolTimetable(force = false) {
   }
 }
 
+let personalReqSeq = 0;
+let todayWindowEvents = [];
+let cursorRangeEvents = [];
+
+function mergeDualWindowEvents(todayEvs, cursorEvs) {
+  const byKey = new Map();
+  for (const ev of (cursorEvs || [])) {
+    const k = `${ev.accountEmail || ''}|${ev.calendarId || ''}|${ev.id || ''}`;
+    byKey.set(k, ev);
+  }
+  for (const ev of (todayEvs || [])) {
+    const k = `${ev.accountEmail || ''}|${ev.calendarId || ''}|${ev.id || ''}`;
+    byKey.set(k, ev);
+  }
+  return Array.from(byKey.values()).sort((a, b) => Date.parse(a.start || '') - Date.parse(b.start || ''));
+}
+
 async function syncPersonalAll() {
-  const cur = state.ui.calendarCursor || new Date();
-  const start = new Date(cur.getFullYear(), cur.getMonth(), 1);
-  start.setDate(start.getDate() - 7);
-  const end = new Date(cur.getFullYear(), cur.getMonth() + 2, 0);
-  end.setDate(end.getDate() + 7);
+  const reqSeq = ++personalReqSeq;
+  const anchor = state.now || new Date();
+  const start = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - 7);
+  const end = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + 14);
 
   if (state.config.personalAuthMode === 'google') {
     if (!state.config.googleClientId) {
@@ -575,8 +591,10 @@ async function syncPersonalAll() {
         end.toISOString(),
         state.personal
       );
+      if (reqSeq !== personalReqSeq) return;
       if (data && data.ok) {
-        state.personal = { ...data, isDemo: false };
+        todayWindowEvents = data.events || [];
+        state.personal = { ...data, events: mergeDualWindowEvents(todayWindowEvents, cursorRangeEvents), isDemo: false };
         saveSwrCache('personal', state.personal);
         state.ui.lastSyncAt = new Date();
         setSyncText(`已同步 ${formatTime12(new Date())}`);
@@ -603,8 +621,10 @@ async function syncPersonalAll() {
       formatYmd(start),
       formatYmd(end)
     );
+    if (reqSeq !== personalReqSeq) return;
     if (data && data.ok) {
-      state.personal = { ...data, isDemo: false };
+      todayWindowEvents = data.events || [];
+      state.personal = { ...data, events: mergeDualWindowEvents(todayWindowEvents, cursorRangeEvents), isDemo: false };
       saveSwrCache('personal', state.personal);
       state.ui.lastSyncAt = new Date();
       setSyncText(`已同步 ${formatTime12(new Date())}`);
@@ -616,7 +636,10 @@ async function syncPersonalAll() {
   }
 }
 
+let calReqSeq = 0;
+
 async function syncCalendarRangeForCursor() {
+  const reqSeq = ++calReqSeq;
   const cur = state.ui.calendarCursor;
   const start = new Date(cur.getFullYear(), cur.getMonth(), 1);
   start.setDate(start.getDate() - 7);
@@ -633,9 +656,11 @@ async function syncCalendarRangeForCursor() {
         end.toISOString(),
         state.personal
       );
+      if (reqSeq !== calReqSeq) return;
       if (res && res.ok) {
+        cursorRangeEvents = res.events || [];
         state.personal.calendars = res.calendars;
-        state.personal.events = res.events;
+        state.personal.events = mergeDualWindowEvents(todayWindowEvents, cursorRangeEvents);
         saveSwrCache('personal', state.personal);
         renderAll();
       }
@@ -651,9 +676,11 @@ async function syncCalendarRangeForCursor() {
       formatYmd(start),
       formatYmd(end)
     );
+    if (reqSeq !== calReqSeq) return;
     if (res && res.ok) {
+      cursorRangeEvents = res.events || [];
       state.personal.calendars = res.calendars;
-      state.personal.events = res.events;
+      state.personal.events = mergeDualWindowEvents(todayWindowEvents, cursorRangeEvents);
       saveSwrCache('personal', state.personal);
       renderAll();
     }
@@ -1167,18 +1194,38 @@ window.addEventListener('load', () => {
 syncSchoolTimetable(false);
 syncPersonalAll();
 
-setInterval(() => {
-  state.now = new Date();
+let lastMinuteKey = '';
+let lastYmd = formatYmd(state.now);
+
+function tickClock(forceCheck = false) {
+  const now = new Date();
+  state.now = now;
   const clockEl = document.querySelector('.clock-time');
   if (clockEl) {
-    const clk = formatClock12Parts(state.now);
+    const clk = formatClock12Parts(now);
     clockEl.innerHTML = `<span class="clock-ampm">${clk.period}</span>${clk.hour}:${clk.minute}<span class="clock-sec">:${clk.second}</span>`;
   }
-  if (state.now.getSeconds() === 0) {
+  const ymd = formatYmd(now);
+  const minuteKey = `${ymd} ${now.getHours()}:${now.getMinutes()}`;
+  if (ymd !== lastYmd) {
+    if (formatYmd(state.ui.calendarCursor) === lastYmd) state.ui.calendarCursor = new Date(now);
+    if (state.ui.calendarSelectedYmd === lastYmd) state.ui.calendarSelectedYmd = ymd;
+    state.ui.timetableMonday = getMondayOfWeek(now);
+    lastYmd = ymd;
+    syncPersonalAll();
+  }
+  if (forceCheck || minuteKey !== lastMinuteKey) {
+    lastMinuteKey = minuteKey;
     renderAll();
     runAutoFocusCheck();
   }
-}, 1000);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) tickClock(true);
+});
+
+setInterval(() => tickClock(false), 1000);
 
 setInterval(() => syncSchoolTimetable(false), 90 * 1000);
 setInterval(() => syncPersonalAll(), 5 * 60 * 1000);
