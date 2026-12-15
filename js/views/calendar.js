@@ -137,18 +137,15 @@ function renderMonthLayout(cursor, todayYmd, selectedYmd, events, nowDate = new 
     const isSelected = ymd === selectedYmd;
     const hasMonthFocus = isToday && dayEvents.some((ev) => Boolean(getEventLiveState(ev, nowMs, 30).state));
 
-    const maxShow = 5;
-    const extraCount = dayEvents.length > maxShow ? dayEvents.length - maxShow : 0;
     const densityCls = dayEvents.length === 1 ? 'is-single' : (dayEvents.length >= 2 ? 'is-multi' : '');
 
     cells.push(`
       <button type="button" class="month-cell ${isOtherMonth ? 'is-muted' : ''} ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''}" data-select-ymd="${ymd}"${hasMonthFocus ? ' data-pet-focus="event" data-pet-priority="1"' : ''}>
         <div class="month-cell-head">
           <span class="month-day-num tabular">${dt.getDate()}</span>
-          ${extraCount > 0 ? `<span class="month-more tabular">+${extraCount}</span>` : ''}
         </div>
         <div class="month-cell-events ${densityCls}">
-          ${dayEvents.slice(0, maxShow).map((ev) => {
+          ${dayEvents.map((ev) => {
             const { toneClass, borderStyle } = getEventToneAttrs(ev);
             return `
               <div class="month-pill${toneClass ? ` ${toneClass}` : ''}"${borderStyle}>

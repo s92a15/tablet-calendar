@@ -1589,21 +1589,30 @@ export function createPetOverlay({
       if (scenario.stage === "approach") {
         if (stepNavigation(dt)) return;
         const plat = getCurrentPlatform();
-        data.yarn = createProp({
-          sprite: "yarn_ball",
-          x: clamp(body.x + body.facing * 56, plat.left + 32, plat.right - 32),
-          y: plat.top,
-          width: 54,
-          height: 54,
-          layer: "front",
-          anchor: "bottom",
-          radius: 27,
-          restitution: 0.6,
-          friction: 0.96,
-        });
-        data.yarn.vx = body.facing * 180;
-        data.yarn.vy = -120;
-        data.total = randRange(45, 90);
+        if (!data.yarn || data.yarn.removed) {
+          data.yarn = createProp({
+            sprite: "yarn_ball",
+            x: clamp(body.x + body.facing * 56, plat.left + 32, plat.right - 32),
+            y: plat.top,
+            width: 54,
+            height: 54,
+            layer: "front",
+            anchor: "bottom",
+            radius: 27,
+            restitution: 0.6,
+            friction: 0.96,
+          });
+          data.yarn.vx = body.facing * 180;
+          data.yarn.vy = -120;
+        }
+        data.total = data.total || randRange(45, 90);
+        scenario.stage = "chase";
+        scenario.phaseTime = 0;
+        return;
+      }
+      if (scenario.stage === "descend") {
+        stepPhysicsProp(data.yarn, dt);
+        if (stepNavigation(dt)) return;
         scenario.stage = "chase";
         scenario.phaseTime = 0;
         return;
@@ -1613,10 +1622,10 @@ export function createPetOverlay({
         const plat = getCurrentPlatform() || getFloorPlatform();
         if (id === "yarn_ledge_drop" && data.yarn.y > body.y + 40) {
           setSprite("idle_sit");
-          if (scenario.phaseTime >= 2.2) {
+          if (scenario.phaseTime >= 1.6) {
             const floor = getFloorPlatform();
             queueMultiHopNavigation(floor, clamp(data.yarn.x, floor.left + 44, floor.right - 44));
-            scenario.stage = "approach";
+            scenario.stage = "descend";
             scenario.phaseTime = 0;
           }
           return;

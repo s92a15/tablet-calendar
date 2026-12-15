@@ -64,15 +64,24 @@ function fitCalendarPage() {
 
   const monthCells = document.querySelectorAll('#pageCalendar .month-cell');
   if (monthCells.length) {
-    const maxFont = Math.min(18, Math.max(11, window.innerHeight * 0.026));
+    const maxFont = Math.min(19, Math.max(11.5, window.innerHeight * 0.026));
     monthCells.forEach((cell) => {
-      if (!cell.querySelector('.month-pill') || cell.clientHeight <= 0) return;
+      const eventsBox = cell.querySelector('.month-cell-events');
+      if (!eventsBox || !cell.querySelector('.month-pill') || cell.clientHeight <= 0) return;
       binarySearchScale(
-        () => cell.scrollHeight <= cell.clientHeight + 1,
-        (v) => cell.style.setProperty('--cell-font', `${v.toFixed(2)}px`),
-        8.5,
+        () =>
+          eventsBox.scrollHeight <= eventsBox.clientHeight + 1 &&
+          cell.scrollHeight <= cell.clientHeight + 1 &&
+          eventsBox.scrollWidth <= eventsBox.clientWidth + 1,
+        (v) => {
+          cell.style.setProperty('--cell-font', `${v.toFixed(2)}px`);
+          cell.style.setProperty('--cell-gap', v < 10.5 ? '1px' : '2px');
+          cell.style.setProperty('--cell-pad-y', v < 9.5 ? '0px' : '1px');
+          cell.style.setProperty('--cell-lh', v < 10 ? '1.08' : '1.2');
+        },
+        6.5,
         maxFont,
-        6
+        8
       );
     });
   }

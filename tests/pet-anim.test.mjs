@@ -40,3 +40,11 @@ test('pet-overlay.js uses ./assets/pet/anim/ without pet-rig-renderer', () => {
   assert.ok(!src.includes('pet-rig-renderer.js'), 'pet-rig-renderer.js import must be removed');
   assert.ok(src.includes('./assets/pet/anim/'), 'ANIM_BASE must point to ./assets/pet/anim/');
 });
+
+
+test('yarn_ledge_drop uses descend stage instead of recreating yarn_ball, and calendar month renders all events', () => {
+  const petSrc = fs.readFileSync(path.join(ROOT, 'js/pet-overlay.js'), 'utf8');
+  assert.ok(petSrc.includes('scenario.stage = "descend"'), 'yarn_ledge_drop must transition to descend stage');
+  const calSrc = fs.readFileSync(path.join(ROOT, 'js/views/calendar.js'), 'utf8');
+  assert.ok(!calSrc.includes('slice(0, maxShow)'), 'month view must render all dayEvents without maxShow truncation');
+});
