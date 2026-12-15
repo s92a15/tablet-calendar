@@ -33,7 +33,7 @@ import {
 } from './google-auth.js';
 import { computeAutoFocusTarget, computePetFocusState } from './auto-focus.js';
 import { createPetOverlay } from './pet-overlay.js';
-import { fitAllPages, fitDetailDialog } from './auto-fit.js';
+import { fitAllPages, fitAllPagesNow, fitDetailDialog } from './auto-fit.js';
 import {
   buildSetupHashUrl,
   consumeSetupHash,
@@ -510,7 +510,7 @@ function renderAll() {
   renderCalendarView(document.getElementById('pageCalendar'), state, actions);
   renderTimetableView(document.getElementById('pageTimetable'), state, actions);
   renderTasksView(document.getElementById('pageTasks'), state, actions);
-  fitAllPages();
+  fitAllPagesNow();
   if (typeof petOverlay !== 'undefined' && petOverlay) petOverlay.notifyLayoutChanged();
 }
 
@@ -523,11 +523,13 @@ async function syncSchoolTimetable(force = false) {
   try {
     const data = await fetchTimetable(state.config.schoolUrl, state.config.schoolToken, force);
     if (data && data.ok) {
+      const prevSnap = JSON.stringify({ ...(state.timetable || {}), serverTime: 0 });
+      const nextSnap = JSON.stringify({ ...data, serverTime: 0 });
       state.timetable = data;
       saveSwrCache('timetable', data);
       state.ui.lastSyncAt = new Date();
       setSyncText(`已同步 ${formatTime12(new Date())}`);
-      renderAll();
+      if (prevSnap !== nextSnap) renderAll();
       runAutoFocusCheck();
     }
   } catch (err) {
@@ -597,12 +599,25 @@ async function syncPersonalAll() {
       if (reqSeq !== personalReqSeq) return;
       if (data && data.ok) {
         todayWindowEvents = data.events || [];
-        state.personal = { ...data, events: mergeDualWindowEvents(todayWindowEvents, cursorRangeEvents), isDemo: false };
+        const mergedEvents = mergeDualWindowEvents(todayWindowEvents, cursorRangeEvents);
+        const prevSnap = JSON.stringify({
+          calendars: state.personal.calendars || [],
+          events: state.personal.events || [],
+          taskLists: state.personal.taskLists || [],
+          tasksByList: state.personal.tasksByList || {}
+        });
+        const nextSnap = JSON.stringify({
+          calendars: data.calendars || [],
+          events: mergedEvents,
+          taskLists: data.taskLists || [],
+          tasksByList: data.tasksByList || {}
+        });
+        state.personal = { ...data, events: mergedEvents, isDemo: false };
         saveSwrCache('personal', state.personal);
         state.ui.lastSyncAt = new Date();
         setSyncText(`已同步 ${formatTime12(new Date())}`);
         updateGoogleAuthUi(latestAccounts.some((a) => !isAccountSessionValid(a)));
-        renderAll();
+        if (prevSnap !== nextSnap) renderAll();
         runAutoFocusCheck();
       }
     } catch (err) {

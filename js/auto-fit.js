@@ -130,13 +130,21 @@ export function fitDetailDialog() {
   );
 }
 
+export function fitAllPagesNow() {
+  if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+  fitTodayPage();
+  fitCalendarPage();
+  fitTimetablePage();
+  fitTasksPage();
+}
+
 export function fitAllPages() {
   if (rafId) cancelAnimationFrame(rafId);
   rafId = requestAnimationFrame(() => {
     rafId = 0;
-    fitTodayPage();
-    fitCalendarPage();
-    fitTimetablePage();
-    fitTasksPage();
+    fitAllPagesNow();
   });
 }
