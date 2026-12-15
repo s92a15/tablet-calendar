@@ -73,7 +73,7 @@ export function renderTimetableView(container, state, actions) {
               return `
                 <div class="tt-period-cell ${isLiveRow ? 'is-live-row' : ''}" role="rowheader">
                   <span class="tt-period-name">${escapeHtml(row.period)}</span>
-                  <span class="tt-period-time tabular">${escapeHtml(formatPeriodRange12(row.timeStr))}</span>
+                  <span class="tt-period-time tabular">${escapeHtml(formatPeriodRange12(row.timeStr)).replace('–', '<wbr>–')}</span>
                 </div>
                 ${row.cells.map((cell) => {
                   const isLiveCell = isLiveRow && cell.dateStr === todayYmd;

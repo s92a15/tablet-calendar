@@ -95,22 +95,6 @@ function fitTimetablePage() {
   const ttGrid = document.querySelector('#pageTimetable .tt-grid');
   if (!ttGrid || ttGrid.clientHeight <= 0) return;
 
-  const periodCells = Array.from(ttGrid.querySelectorAll('.tt-period-cell'));
-  if (periodCells.length) {
-    binarySearchScale(
-      () => periodCells.every((cell) => {
-        if (cell.scrollHeight > cell.clientHeight + 1) return false;
-        const timeEl = cell.querySelector('.tt-period-time');
-        const nameEl = cell.querySelector('.tt-period-name');
-        const maxW = Math.max(0, cell.clientWidth - 6);
-        return (!timeEl || timeEl.scrollWidth <= maxW) && (!nameEl || nameEl.scrollWidth <= maxW);
-      }),
-      (v) => ttGrid.style.setProperty('--tt-period-scale', v.toFixed(3)),
-      0.62,
-      1.25
-    );
-  }
-
   const lessonCells = Array.from(ttGrid.querySelectorAll('.tt-cell'));
   if (lessonCells.length) {
     binarySearchScale(
