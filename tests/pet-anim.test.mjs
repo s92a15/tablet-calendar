@@ -12,14 +12,27 @@ const ANIM_NAMES = [
   'glass_walk', 'glass_tap', 'glass_walk_back',
 ];
 
-test('all 18 chroma-keyed animated WebP files and yarn_ball.webp exist', () => {
+test('all 18 animated WebP files exist and every ANMF frame uses full-frame disposal=1, blend=1', () => {
   for (const name of ANIM_NAMES) {
     const p = path.join(ROOT, 'assets/pet/anim', `${name}.webp`);
     assert.ok(fs.existsSync(p), `Missing anim file: ${p}`);
-    assert.ok(fs.statSync(p).size > 50_000, `Anim file too small: ${p}`);
+    const data = fs.readFileSync(p);
+    let pos = 12;
+    let anmfCount = 0;
+    while (pos < data.length - 8) {
+      const cid = data.subarray(pos, pos + 4).toString('ascii');
+      const sz = data.readUInt32LE(pos + 4);
+      if (cid === 'ANMF') {
+        const fl = data[pos + 8 + 15];
+        assert.equal(fl & 1, 1, `${name} frame ${anmfCount} must have disposal=1`);
+        assert.equal((fl >> 1) & 1, 1, `${name} frame ${anmfCount} must have blend=1`);
+        anmfCount++;
+      }
+      pos += 8 + sz + (sz & 1);
+    }
+    assert.ok(anmfCount >= 8, `${name} must have >= 8 ANMF frames`);
   }
-  const yarn = path.join(ROOT, 'assets/pet/sprites/yarn_ball.webp');
-  assert.ok(fs.existsSync(yarn), 'Missing yarn_ball.webp');
+  assert.ok(fs.existsSync(path.join(ROOT, 'assets/pet/sprites/yarn_ball.webp')), 'Missing yarn_ball.webp');
 });
 
 test('pet-overlay.js uses ./assets/pet/anim/ without pet-rig-renderer', () => {

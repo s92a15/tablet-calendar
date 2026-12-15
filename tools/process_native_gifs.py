@@ -2,17 +2,20 @@
 """
 Process Nano Banana 3 native chroma-keyed GIFs into 8-bit transparent Animated WebP
 with:
-  1. Flood-fill + enclosed pocket chroma-key matting & despill
+  1. Flood-fill + enclosed pocket chroma-key matting, despill & zeroed transparent RGB
   2. Seamless loop builder:
      - Ping-Pong (no endpoint duplicate) for 14 symmetric/oscillating actions
-     - Optimal gait-cycle + 2-frame alpha crossfade for 4 forward-moving actions
+     - Optimal gait-cycle search for 4 forward-moving actions
   3. Canonical 360x360 world canvas with head-width-locked uniform scaling
+  4. Independent full-canvas Animated WebP container (disposal=1, blend=1)
 """
 import argparse
+import io
 import os
+import struct
 from collections import deque
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 
 TARGET_HEAD_PX = 82
 CANVAS_SIZE = 360
@@ -156,6 +159,7 @@ def chroma_key_frame(rgba: np.ndarray, key_mode: str) -> Image.Image:
         out[despill_mask, 2] = np.clip((g[despill_mask] + b[despill_mask]) * 0.5, 0, 255).astype(np.uint8)
         alpha[despill_mask] = 180
 
+    out[alpha == 0, :3] = 0
     out[..., 3] = alpha
     return Image.fromarray(out, "RGBA")
 
@@ -177,15 +181,7 @@ def build_seamless_loop(frames: list[Image.Image], name: str) -> tuple[list[Imag
                 if score < best_score:
                     best_score = score
                     best_i, best_j = i, j
-        # Take [best_i .. best_j] and crossfade last 2 frames toward arrs[best_i-1]/arrs[best_i]
-        cycle = [arrs[k].copy() for k in range(best_i, best_j + 1)]
-        if len(cycle) >= 4:
-            # Blend last 2 frames smoothly toward start
-            t0 = arrs[best_i]
-            t_prev = arrs[best_i - 1] if best_i > 0 else arrs[best_j]
-            cycle[-2] = cycle[-2] * 0.67 + t_prev * 0.33
-            cycle[-1] = cycle[-1] * 0.33 + t0 * 0.67
-        out = [Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA") for a in cycle]
+        out = frames[best_i:best_j + 1]
         return out, f"fwd[{best_i}..{best_j}]"
 
     # Symmetric / oscillating -> Ping-Pong (no endpoint duplicate)
@@ -196,6 +192,73 @@ def build_seamless_loop(frames: list[Image.Image], name: str) -> tuple[list[Imag
     sub = frames[start:end + 1]
     pp = sub + sub[-2:0:-1]
     return pp, f"pp[{start}..{end}]"
+
+
+def _u24(v: int) -> bytes:
+    return struct.pack("<I", v)[:3]
+
+
+def _make_chunk(fourcc: bytes, payload: bytes) -> bytes:
+    pad = b"\x00" if (len(payload) & 1) else b""
+    return fourcc + struct.pack("<I", len(payload)) + payload + pad
+
+
+def save_clean_animated_webp(
+    frames: list[Image.Image],
+    out_path: str,
+    duration_ms: int,
+    quality: int = 84,
+) -> None:
+    if not frames:
+        raise ValueError("frames must not be empty")
+
+    w, h = frames[0].size
+    dur_val = max(0, min(0xFFFFFF, int(round(duration_ms))))
+
+    vp8x_payload = struct.pack("<I", 0x12) + _u24(w - 1) + _u24(h - 1)
+    vp8x_chunk = _make_chunk(b"VP8X", vp8x_payload)
+
+    anim_payload = struct.pack("<4BH", 0, 0, 0, 0, 0)
+    anim_chunk = _make_chunk(b"ANIM", anim_payload)
+
+    anmf_chunks = []
+    for frame in frames:
+        if frame.size != (w, h):
+            raise ValueError(f"Frame size {frame.size} does not match canvas {(w, h)}")
+        buf = io.BytesIO()
+        frame.save(buf, format="WEBP", quality=quality, method=4, exact=False)
+        raw = buf.getvalue()
+        if len(raw) < 12 or raw[:4] != b"RIFF" or raw[8:12] != b"WEBP":
+            raise ValueError("Invalid single-frame WebP output")
+
+        pos = 12
+        frame_chunks = []
+        while pos + 8 <= len(raw):
+            fourcc = raw[pos:pos + 4]
+            size = struct.unpack_from("<I", raw, pos + 4)[0]
+            payload = raw[pos + 8:pos + 8 + size]
+            pos += 8 + size + (size & 1)
+            if fourcc in (b"ALPH", b"VP8 ", b"VP8L"):
+                frame_chunks.append(_make_chunk(fourcc, payload))
+
+        if not frame_chunks:
+            raise ValueError("No VP8/VP8L image chunk found in encoded WebP frame")
+
+        anmf_header = (
+            _u24(0)
+            + _u24(0)
+            + _u24(w - 1)
+            + _u24(h - 1)
+            + _u24(dur_val)
+            + bytes([0x03])
+        )
+        anmf_chunks.append(_make_chunk(b"ANMF", anmf_header + b"".join(frame_chunks)))
+
+    body = b"WEBP" + vp8x_chunk + anim_chunk + b"".join(anmf_chunks)
+    riff = b"RIFF" + struct.pack("<I", len(body)) + body
+
+    with open(out_path, "wb") as fp:
+        fp.write(riff)
 
 
 def process_gif(in_path: str, out_path: str, name: str):
@@ -239,17 +302,8 @@ def process_gif(in_path: str, out_path: str, name: str):
         c.paste(cropped, (ox, oy), cropped)
         out_frames.append(c)
 
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    out_frames[0].save(
-        out_path,
-        format="WEBP",
-        save_all=True,
-        append_images=out_frames[1:],
-        duration=dur,
-        loop=0,
-        quality=84,
-        method=4,
-    )
+    os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+    save_clean_animated_webp(out_frames, out_path, duration_ms=dur, quality=84)
 
     arrs = [np.array(f, dtype=np.float32) for f in out_frames]
     seam_mad = float(np.mean(np.abs(arrs[-1] - arrs[0])))
