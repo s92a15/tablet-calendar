@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tablet-cal-shell-v39';
+const CACHE_NAME = 'tablet-cal-shell-v40';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -31,6 +31,7 @@ const SHELL_ASSETS = [
   './assets/pet/anim/glass_tap.webp',
   './assets/pet/anim/glass_walk_back.webp',
   './assets/pet/sprites/yarn_ball.webp',
+  './assets/bg/watercolor_study.webp',
   './js/pet-physics.js',
   './js/pet-scenarios.js',
   './js/store.js',
