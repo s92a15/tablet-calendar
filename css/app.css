@@ -26,7 +26,7 @@
   width: 100%;
   height: 100dvh;
   overflow: hidden;
-  background-color: var(--color-paper);
+  background: var(--color-paper) url('../assets/bg/watercolor_study.webp') center bottom / cover no-repeat;
 }
 
 /* Top Bar */
@@ -41,7 +41,9 @@
   flex-shrink: 0;
   padding: 0 var(--page-pad);
   padding-top: env(safe-area-inset-top, 0px);
-  background-color: var(--color-cotton);
+  background-color: var(--color-topbar);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--color-rule);
 }
 
@@ -245,11 +247,14 @@
   scroll-snap-stop: always;
   overflow: hidden;
   padding: var(--page-pad);
+  padding-bottom: calc(var(--page-pad) + 12px);
 }
 
 /* Cards */
 .card {
   background-color: var(--color-cotton);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);

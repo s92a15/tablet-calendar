@@ -2,36 +2,38 @@
 /* Critique: Warm cotton-on-felt-desk stationery system with coral live-period anchor, amber swap badges, and 6 restrained semantic category bars; zero literal colors past :root. */
 
 :root {
-  /* Surfaces & Ink (Coral Theme) */
-  --color-paper: oklch(97% 0.006 55);
-  --color-paper-2: oklch(94.5% 0.007 55);
-  --color-paper-3: oklch(91.5% 0.009 55);
-  --color-cotton: oklch(99% 0.004 80);
-  --color-desk: oklch(94.3% 0.008 64);
+  /* Surfaces & Ink (Washi Sunlit Study Theme) */
+  --color-paper: oklch(97.5% 0.014 82);
+  --color-paper-2: oklch(94.8% 0.018 80 / 0.86);
+  --color-paper-3: oklch(91.5% 0.022 76 / 0.90);
+  --color-cotton: oklch(99.2% 0.008 82 / 0.85);
+  --color-cotton-solid: oklch(99.2% 0.008 82);
+  --color-topbar: oklch(99.0% 0.009 82 / 0.82);
+  --color-desk: oklch(94.3% 0.014 78);
 
-  --color-ink: oklch(21% 0.012 38);
-  --color-ink-2: oklch(30% 0.013 40);
-  --color-muted: oklch(47% 0.013 45);
+  --color-ink: oklch(24% 0.024 48);
+  --color-ink-2: oklch(34% 0.024 50);
+  --color-muted: oklch(48% 0.022 55);
   --color-cal-blue: oklch(48% 0.16 250);
-  --color-rule: oklch(87% 0.009 55);
-  --color-rule-2: oklch(80% 0.011 55);
+  --color-rule: oklch(86% 0.020 75 / 0.84);
+  --color-rule-2: oklch(79% 0.024 72 / 0.90);
 
-  /* Primary Coral Accent (Live Period / Today / Primary Action) */
-  --color-accent: oklch(54% 0.17 29);
-  --color-accent-soft: oklch(95% 0.032 29);
-  --color-accent-border: oklch(82% 0.08 29);
+  /* Primary Terracotta Accent (Live Period / Today / Primary Action) */
+  --color-accent: oklch(55% 0.145 36);
+  --color-accent-soft: oklch(94.5% 0.036 42 / 0.92);
+  --color-accent-border: oklch(81% 0.085 38);
   --color-accent-ink: oklch(99% 0.004 80);
-  --color-accent-2: oklch(52% 0.17 29);
-  --color-focus: oklch(54% 0.17 30);
+  --color-accent-2: oklch(48% 0.145 36);
+  --color-focus: oklch(55% 0.145 36);
 
   /* Amber Swap Indicator (調課標示) */
-  --color-swap-bg: oklch(95.5% 0.045 82);
-  --color-swap-ink: oklch(40% 0.12 62);
-  --color-swap-border: oklch(78% 0.13 78);
+  --color-swap-bg: oklch(95% 0.045 84 / 0.92);
+  --color-swap-ink: oklch(40% 0.11 66);
+  --color-swap-border: oklch(78% 0.12 78);
 
-  /* Status Colors */
-  --color-ok: oklch(48% 0.13 152);
-  --color-ok-bg: oklch(95% 0.035 152);
+  /* Status Colors (Sage Green) */
+  --color-ok: oklch(50% 0.075 142);
+  --color-ok-bg: oklch(94.5% 0.026 142 / 0.90);
   --color-danger: oklch(52% 0.18 22);
   --color-danger-bg: oklch(95% 0.035 22);
   --color-backdrop: oklch(18% 0.01 40 / 0.45);
@@ -67,7 +69,7 @@
   --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Scale & Radii */
-  --radius-card: 12px;
+  --radius-card: 16px;
   --radius-sm: 8px;
   --radius-pill: 999px;
 
@@ -93,7 +95,7 @@
   --tt-font-meta: clamp(9px, min(1.05vw, 1.9dvh), 12px);
 
   /* Elevation & Borders */
-  --shadow-card: 0 1px 2px oklch(20% 0.01 35 / 0.05), 0 4px 12px -4px oklch(20% 0.01 35 / 0.06);
+  --shadow-card: 0 2px 6px oklch(30% 0.03 55 / 0.05), 0 8px 24px -8px oklch(30% 0.03 55 / 0.09);
   --shadow-lift: 0 8px 20px -6px oklch(20% 0.01 35 / 0.12);
   --shadow-dialog: 0 20px 48px -12px oklch(15% 0.01 35 / 0.28);
 
