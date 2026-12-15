@@ -10,13 +10,8 @@ import {
   pickNextScenario,
   SCENARIO_DEFS,
 } from './pet-scenarios.js';
-import {
-  createPetRigRenderer,
-  resolveRigPoseKey,
-} from './pet-rig-renderer.js';
-
+const ANIM_BASE = './assets/pet/anim/';
 const SPRITE_BASE = './assets/pet/sprites/';
-const GIF_BASE = './assets/pet/gifs/';
 const PLATFORM_SELECTOR = '.card, .week-col, .week-ev-card, .day-event-card, .event-row, .tt-lesson, [data-pet-focus]';
 
 const GIF_SPRITES = new Set([
@@ -128,8 +123,8 @@ function easeOutCubic(t) {
   return 1 - Math.pow(1 - c, 3);
 }
 
-function spriteUrl(name) {
-  return GIF_SPRITES.has(name) ? `${GIF_BASE}${name}.gif` : `${SPRITE_BASE}${name}.webp`;
+export function spriteUrl(name) {
+  return name === 'yarn_ball' ? `${SPRITE_BASE}yarn_ball.webp` : `${ANIM_BASE}${name}.webp`;
 }
 
 function createSvgElement(viewBox, className) {
@@ -291,18 +286,10 @@ export function createPetOverlay({
   spriteImgEl.draggable = false;
   spriteImgEl.decoding = 'async';
 
-  const rigCanvasEl = document.createElement('canvas');
-  rigCanvasEl.className = 'pet-rig-canvas';
-  rigCanvasEl.setAttribute('aria-hidden', 'true');
-
   spriteBtnEl.appendChild(spriteImgEl);
-  spriteBtnEl.appendChild(rigCanvasEl);
   actorEl.appendChild(spriteBtnEl);
   stageEl.appendChild(actorEl);
   document.body.appendChild(stageEl);
-
-  const rigRenderer = createPetRigRenderer({ canvas: rigCanvasEl });
-  let isRigMode = false;
 
   const FALLBACK_PRELOAD_NAMES = new Set([
     'groom_lick',
@@ -1904,20 +1891,15 @@ export function createPetOverlay({
   function renderActor() {
     const tx = body.x - PET_WIDTH / 2;
     const ty = body.y - PET_HEIGHT + body.offsetY;
-    const visScale = isRigMode ? 1 : (SPRITE_VISUAL_SCALE[currentSpriteName] || 1);
+    const visScale = SPRITE_VISUAL_SCALE[currentSpriteName] || 1;
     const sx = (body.scale * visScale * (body.squashX || 1)).toFixed(3);
     const sy = (body.scale * visScale * (body.squashY || 1)).toFixed(3);
     const rot = (body.tiltDeg || 0).toFixed(1);
     actorEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sx}, ${sy}) rotate(${rot}deg)`;
-    actorEl.classList.toggle('is-rig-mode', isRigMode);
-    if (!isRigMode && FALLBACK_PRELOAD_NAMES.has(currentSpriteName)) {
-      const targetUrl = spriteUrl(currentSpriteName);
-      if (spriteImgEl.getAttribute('src') !== targetUrl) {
-        ensureSpriteCached(currentSpriteName);
-        spriteImgEl.src = targetUrl;
-      }
-    } else if (spriteImgEl.hasAttribute('src')) {
-      spriteImgEl.removeAttribute('src');
+    const targetUrl = spriteUrl(currentSpriteName);
+    if (spriteImgEl.getAttribute('src') !== targetUrl) {
+      ensureSpriteCached(currentSpriteName);
+      spriteImgEl.src = targetUrl;
     }
     actorEl.classList.toggle('is-flipped', body.facing > 0 && !body.fourthWall);
     actorEl.classList.toggle('is-bobbing', Boolean(body.bobbing) && !reducedMotion);
@@ -1968,21 +1950,6 @@ export function createPetOverlay({
     }
 
     updateScenario(dt);
-    const rigPose = (!body.fourthWall)
-      ? resolveRigPoseKey(currentSpriteName, scenario?.id, scenario?.stage)
-      : null;
-    if (rigPose && rigRenderer.isReady()) {
-      isRigMode = true;
-      const speedNorm = Math.abs(body.vx) > 140 ? 1.45 : 1.0;
-      rigRenderer.stepAndDraw(dt, rigPose, {
-        dragTilt: body.tiltDeg || 0,
-        reducedMotion,
-        hasFocusTarget: Boolean(lastContext.hasFocusTarget),
-        speedNorm,
-      });
-    } else {
-      isRigMode = false;
-    }
     if (!activeJump && pointer.mode !== 'drag') {
       const relax = 1 - Math.exp(-12 * dt);
       body.squashX = (body.squashX || 1) + (1 - (body.squashX || 1)) * relax;
@@ -2149,7 +2116,7 @@ export function createPetOverlay({
     if (destroyed) return;
     destroyed = true;
     stopLoop();
-    rigRenderer.destroy();
+    // destroy
     clearAllProps();
     clearAllEffects();
 
@@ -2187,7 +2154,7 @@ export function createPetOverlay({
       focusPlatformId: getPrimaryFocusPlatform()?.id || null,
       focusCount: getFocusPlatforms().length,
       renderMode: isRigMode ? 'rig' : 'sprite',
-      rigReady: rigRenderer.isReady(),
+      rigReady: false,
     };
   }
 
