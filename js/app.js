@@ -5,9 +5,11 @@ import {
   fetchCalendarRange,
   fetchGoogleCalendarRange,
   fetchGooglePersonalBootstrap,
+  fetchGoogleTasksData,
   fetchMultiGoogleCalendarRange,
   fetchMultiGooglePersonalBootstrap,
   fetchPersonalBootstrap,
+  fetchTasksOnly,
   fetchTimetable,
   getDemoPersonalData,
   mutateGoogleTaskRest,
@@ -248,6 +250,7 @@ const actions = {
       target.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
     }
     setActiveTab(idx);
+    if (idx === 1 || idx === 3) syncTasksOnly();
   },
   openSettings() {
     populateSettingsForm();
@@ -905,6 +908,7 @@ bindHorizontalSnapSync(scroller, pages, (idx) => {
     pauseAutoFocusTemporarily();
   }
   setActiveTab(idx);
+  if (idx === 1 || idx === 3) syncTasksOnly();
 });
 
 autoFocusBtn?.addEventListener('click', () => {
@@ -1221,14 +1225,87 @@ function tickClock(forceCheck = false) {
   }
 }
 
+let tasksSyncInFlight = false;
+let lastTasksSyncAt = 0;
+let tasksReqSeq = 0;
+
+async function syncTasksOnly({ force = false } = {}) {
+  if (!force && document.hidden) return;
+  const nowMs = Date.now();
+  if (tasksSyncInFlight) return;
+  if (!force && nowMs - lastTasksSyncAt < 5000) return;
+
+  tasksSyncInFlight = true;
+  lastTasksSyncAt = nowMs;
+  const reqSeq = ++tasksReqSeq;
+  try {
+    let res = null;
+    if (state.config.personalAuthMode === 'google') {
+      if (!state.config.googleClientId) return;
+      let primary = getPrimaryGoogleAccount();
+      if (!primary) return;
+      if (!isAccountSessionValid(primary)) {
+        if (!force) return;
+        try {
+          await signInGoogleAccount(state.config.googleClientId, {
+            silent: true,
+            loginHint: primary.email,
+            isPrimary: true
+          });
+          primary = getPrimaryGoogleAccount();
+        } catch {}
+      }
+      if (!primary || !isAccountSessionValid(primary)) return;
+      res = await fetchGoogleTasksData(primary.accessToken);
+    } else {
+      if (!state.config.personalUrl || !state.config.personalToken) return;
+      res = await fetchTasksOnly(state.config.personalUrl, state.config.personalToken);
+    }
+
+    if (reqSeq !== tasksReqSeq || !res || !res.taskLists) return;
+    const prevSnap = JSON.stringify({
+      taskLists: state.personal.taskLists || [],
+      tasksByList: state.personal.tasksByList || {}
+    });
+    const nextSnap = JSON.stringify({
+      taskLists: res.taskLists,
+      tasksByList: res.tasksByList || {}
+    });
+    if (prevSnap !== nextSnap) {
+      state.personal = {
+        ...state.personal,
+        taskLists: res.taskLists,
+        tasksByList: res.tasksByList || {},
+        isDemo: false
+      };
+      saveSwrCache('personal', state.personal);
+      state.ui.lastSyncAt = new Date();
+      setSyncText(`已同步 ${formatTime12(new Date())}`);
+      renderAll();
+    }
+  } catch (err) {
+    if (err && err.code === 'AUTH_EXPIRED') {
+      updateGoogleAuthUi(true);
+    }
+  } finally {
+    tasksSyncInFlight = false;
+  }
+}
+
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) tickClock(true);
+  if (!document.hidden) {
+    tickClock(true);
+    syncTasksOnly();
+  }
 });
+
+window.addEventListener('online', () => syncTasksOnly({ force: true }));
 
 setInterval(() => tickClock(false), 1000);
 
 setInterval(() => syncSchoolTimetable(false), 90 * 1000);
-setInterval(() => syncPersonalAll(), 5 * 60 * 1000);
+setInterval(() => syncTasksOnly(), 25 * 1000);
+setInterval(() => syncPersonalAll(), 2 * 60 * 1000);
 
 if ('serviceWorker' in navigator) {
   const hadController = Boolean(navigator.serviceWorker.controller);

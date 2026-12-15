@@ -12,6 +12,7 @@ async function fetchJsonWithTimeout(url, options = {}) {
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
     const res = await fetch(url, {
+      cache: 'no-store',
       ...options,
       redirect: 'follow',
       signal: controller.signal
@@ -142,6 +143,7 @@ async function fetchGoogleJson(url, accessToken, options = {}) {
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
     const res = await fetch(url, {
+      cache: 'no-store',
       ...options,
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -164,7 +166,7 @@ async function fetchGoogleJson(url, accessToken, options = {}) {
   }
 }
 
-async function fetchGoogleTasksData(accessToken) {
+export async function fetchGoogleTasksData(accessToken) {
   const listsRes = await fetchGoogleJson(
     'https://tasks.googleapis.com/tasks/v1/users/@me/lists?maxResults=50',
     accessToken
