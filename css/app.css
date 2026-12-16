@@ -953,6 +953,7 @@
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  transition: none;
 }
 
 .month-cell-head {
@@ -1000,6 +1001,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  transition: none;
 }
 
 .month-pill {
@@ -1019,6 +1021,7 @@
   word-break: break-word;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  transition: none;
 }
 
 .month-more {

@@ -65,7 +65,7 @@ function fitCalendarPage() {
 
   const monthCells = document.querySelectorAll('#pageCalendar .month-cell');
   if (monthCells.length) {
-    const maxFont = Math.min(22, Math.max(14, window.innerHeight * 0.03));
+    const maxFont = Math.min(20, Math.max(13, window.innerHeight * 0.026));
     monthCells.forEach((cell) => {
       const eventsBox = cell.querySelector('.month-cell-events');
       const pills = Array.from(cell.querySelectorAll('.month-pill'));
@@ -83,8 +83,11 @@ function fitCalendarPage() {
             (sum, el, i) => sum + el.getBoundingClientRect().height + (i > 0 ? gap : 0),
             0
           );
+          const boxRect = eventsBox.getBoundingClientRect();
+          const lastRect = pills[pills.length - 1].getBoundingClientRect();
           return (
-            totalH <= availH &&
+            totalH <= availH + 0.5 &&
+            lastRect.bottom <= boxRect.bottom + 0.5 &&
             eventsBox.scrollHeight <= availH + 1 &&
             eventsBox.scrollWidth <= eventsBox.clientWidth + 1
           );

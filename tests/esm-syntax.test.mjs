@@ -111,3 +111,9 @@ test('renderTodayView and renderCalendarView render valid HTML without stray bac
   assert.ok(calBox.innerHTML.includes('六年級畢業旅行(畢旅G6)'));
   assert.ok(!calBox.innerHTML.includes('`;'), 'calendarView must not contain stray backtick-semicolon');
 });
+
+test('css/tokens.css uses transition: none !important under prefers-reduced-motion instead of 0.01ms', () => {
+  const tokensCss = fs.readFileSync(path.join(ROOT, 'css/tokens.css'), 'utf8');
+  assert.ok(!tokensCss.includes('transition-duration: 0.01ms'), '0.01ms transition-duration breaks synchronous auto-fit reflow');
+  assert.ok(tokensCss.includes('transition: none !important;'), 'prefers-reduced-motion must use transition: none !important;');
+});
