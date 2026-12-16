@@ -5,7 +5,6 @@
 import { formatYmd, getLivePeriodStatus, getSubjectCategoryIndex, getWeekdayName } from '../timetable-engine.js';
 import {
   ICONS,
-  bindImeSafeEnter,
   escapeHtml,
   formatClock12Parts,
   formatPeriodRange12,
@@ -33,17 +32,18 @@ export function renderTodayView(container, state, actions) {
   const hiddenSet = new Set(state.config.hiddenCalendarIds || []);
   const showAccountTag = hasMultipleAccounts(state.personal.calendars);
   const todayEvents = (state.personal.events || []).filter((ev) => {
-    if (hiddenSet.has(ev.calendarId)) return false;
+    if (!ev || hiddenSet.has(ev.calendarId)) return false;
     if (ev.isAllDay) {
-      const startYmd = ev.start.slice(0, 10);
-      const endYmd = ev.end.slice(0, 10);
-      return todayStr >= startYmd && todayStr < endYmd;
+      const startYmd = String(ev.start || '').slice(0, 10);
+      const endYmd = String(ev.end || '').slice(0, 10);
+      return Boolean(startYmd && endYmd) && todayStr >= startYmd && todayStr < endYmd;
     }
-    return formatYmd(new Date(ev.start)) === todayStr;
+    return ev.start ? formatYmd(new Date(ev.start)) === todayStr : false;
   });
 
   // 今日或未完成待辦
-  const activeListId = state.config.activeTaskListId || (state.personal.taskLists[0] && state.personal.taskLists[0].id) || '@default';
+  const taskLists = (state.personal && state.personal.taskLists) || [];
+  const activeListId = state.config.activeTaskListId || (taskLists[0] && taskLists[0].id) || '@default';
   const allTasks = (state.personal.tasksByList && state.personal.tasksByList[activeListId]) || [];
   const pendingTasks = allTasks.filter((t) => !t.completed).slice(0, 15);
 
@@ -89,7 +89,10 @@ export function renderTodayView(container, state, actions) {
 
   // 綁定頁籤跳轉
   container.querySelectorAll('[data-go-page]').forEach((btn) => {
-    btn.addEventListener('click', () => actions.goToPage(parseInt(btn.dataset.goPage, 10)));
+    btn.addEventListener('click', () => {
+      const targetPage = parseInt(btn.dataset.goPage, 10);
+      if (!Number.isNaN(targetPage)) actions.goToPage(targetPage);
+    });
   });
 
   // 綁定選擇教師提示與首頁快速選師/登入
@@ -111,7 +114,7 @@ export function renderTodayView(container, state, actions) {
   // 綁定行程詳情
   container.querySelectorAll('[data-event-id]').forEach((el) => {
     el.addEventListener('click', () => {
-      const ev = todayEvents.find((item) => item.id === el.dataset.eventId);
+      const ev = todayEvents.find((item) => String(item.id) === el.dataset.eventId);
       if (ev) actions.openEventDetail(ev);
     });
   });
@@ -155,7 +158,8 @@ function renderLiveLessonCard(live, teacherName, timetable) {
   if (live.state === 'in_class') {
     const lesson = live.lesson;
     const cat = lesson ? getSubjectCategoryIndex(lesson.subject) : 1;
-    const pct = Math.round((live.progressRatio || 0) * 100);
+    const ratio = Math.max(0, Math.min(1, Number(live.progressRatio) || 0));
+    const pct = Math.round(ratio * 100);
     if (lesson) {
       return `
         <div class="live-status-row">
@@ -169,7 +173,7 @@ function renderLiveLessonCard(live, teacherName, timetable) {
         </div>
         ${lesson.isSwapped && lesson.baseSubject ? `<div class="live-swap-note">原排：${escapeHtml(lesson.baseSubject)}（${escapeHtml(lesson.baseTeacher || '無')}）</div>` : ''}
         <div class="progress-track" aria-label="本節課進度 ${pct}%">
-          <div class="progress-fill" style="transform: scaleX(${live.progressRatio || 0})"></div>
+          <div class="progress-fill" style="transform: scaleX(${ratio})"></div>
         </div>
         <div class="live-footer tabular">
           <span>剩 <strong>${live.remainingMinutes}</strong> 分鐘下課</span>
@@ -194,7 +198,7 @@ function renderLiveLessonCard(live, teacherName, timetable) {
         </div>
         ${nl.isSwapped && nl.baseSubject ? `<div class="live-swap-note">原排：${escapeHtml(nl.baseSubject)}（${escapeHtml(nl.baseTeacher || '無')}）</div>` : ''}
         <div class="progress-track" aria-label="本節課進度 ${pct}%">
-          <div class="progress-fill" style="transform: scaleX(${live.progressRatio || 0})"></div>
+          <div class="progress-fill" style="transform: scaleX(${ratio})"></div>
         </div>
         <div class="live-footer tabular">
           <span>距 ${escapeHtml(live.nextTeachingPeriod)} 上課 <strong>${live.minutesUntilNextTeaching}</strong> 分鐘</span>
@@ -204,7 +208,7 @@ function renderLiveLessonCard(live, teacherName, timetable) {
           <div class="live-subject is-free">今日後續已無排課</div>
         </div>
         <div class="progress-track" aria-label="本節課進度 ${pct}%">
-          <div class="progress-fill" style="transform: scaleX(${live.progressRatio || 0})"></div>
+          <div class="progress-fill" style="transform: scaleX(${ratio})"></div>
         </div>
         <div class="live-footer tabular">
           <span>本節空堂剩 <strong>${live.remainingMinutes}</strong> 分鐘</span>
@@ -217,7 +221,7 @@ function renderLiveLessonCard(live, teacherName, timetable) {
     const nl = live.nextTeachingLesson || live.nextLesson;
     const np = live.nextTeachingPeriod || live.nextPeriod;
     const nt = live.nextTeachingTimeStr || live.nextTimeStr;
-    const mins = live.minutesUntilNextTeaching ?? live.minutesUntilNext;
+    const mins = live.minutesUntilNextTeaching ?? live.minutesUntilNext ?? 0;
     if (nl) {
       const nextCat = getSubjectCategoryIndex(nl.subject);
       return `
@@ -279,6 +283,10 @@ function renderTodayEventItem(ev, showAccountTag = false, nowDate = new Date(), 
   const liveBadge = evLive10.badge
     ? `<span class="ev-live-badge is-${evLive10.state}">${escapeHtml(evLive10.badge)}</span>`
     : '';
+  const displayTitle = ev.isAllDay
+    ? String(ev.title || '').replace(/^全天[:：]\s*/, '')
+    : String(ev.title || '');
+
   return `
     <button type="button" class="event-row${liveClass}${rowToneClass}" data-event-id="${escapeHtml(ev.id)}"${focusAttrs}>
       <span class="event-bar" style="background-color: ${barColor}"></span>
@@ -289,10 +297,9 @@ function renderTodayEventItem(ev, showAccountTag = false, nowDate = new Date(), 
           ${liveBadge}
           ${ev.location ? `<span class="event-loc">${ICONS.mapPin} ${escapeHtml(ev.location)}</span>` : ''}
         </div>
-        <div class="event-title">${escapeHtml(ev.isAllDay ? String(ev.title || '').replace(/^全天[:：]\s*/, '') : ev.title)}</div>
+        <div class="event-title">${escapeHtml(displayTitle)}</div>
       </div>
     </button>
-  `;
   `;
 }
 
@@ -301,7 +308,7 @@ function renderTodayTaskItem(task) {
     <div class="task-row">
       <span class="task-dot ${task.completed ? 'is-done' : ''}" aria-hidden="true"></span>
       <span class="task-title">${escapeHtml(task.title)}</span>
-      ${task.due ? `<span class="task-due tabular">${escapeHtml(task.due.slice(5))}</span>` : ''}
+      ${task.due ? `<span class="task-due tabular">${escapeHtml(String(task.due).slice(5))}</span>` : ''}
     </div>
   `;
 }

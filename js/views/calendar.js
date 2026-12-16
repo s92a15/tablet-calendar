@@ -35,7 +35,7 @@ export function renderCalendarView(container, state, actions) {
   const todayYmd = formatYmd(nowDate);
   const hiddenSet = new Set(state.config.hiddenCalendarIds || []);
 
-  const visibleEvents = (state.personal.events || []).filter((ev) => !hiddenSet.has(ev.calendarId));
+  const visibleEvents = (state.personal.events || []).filter((ev) => ev && !hiddenSet.has(ev.calendarId));
 
   const titleLabel = viewMode === 'month'
     ? `${cursor.getFullYear()} 年 ${cursor.getMonth() + 1} 月`
@@ -94,7 +94,7 @@ export function renderCalendarView(container, state, actions) {
     };
     cell.addEventListener('click', openDay);
     cell.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
         e.preventDefault();
         openDay();
       }
@@ -104,7 +104,7 @@ export function renderCalendarView(container, state, actions) {
   container.querySelectorAll('[data-event-id]').forEach((el) => {
     el.addEventListener('click', (e) => {
       e.stopPropagation();
-      const ev = visibleEvents.find((item) => item.id === el.dataset.eventId);
+      const ev = visibleEvents.find((item) => String(item.id) === el.dataset.eventId);
       if (ev) actions.openEventDetail(ev);
     });
   });
@@ -156,7 +156,7 @@ function renderMonthLayout(cursor, todayYmd, selectedYmd, events, nowDate = new 
             const { toneClass, borderStyle } = getEventToneAttrs(ev);
             return `
               <div class="month-pill${toneClass ? ` ${toneClass}` : ''}"${borderStyle}>
-                ${escapeHtml(ev.title)}
+                ${escapeHtml(ev.title || '')}
               </div>
             `;
           }).join('')}
@@ -204,7 +204,7 @@ function renderWeekLayout(cursor, todayYmd, events, nowDate = new Date()) {
                 return `
                   <button type="button" class="week-ev-card${liveClass ? ` ${liveClass}` : ''}${toneClass ? ` ${toneClass}` : ''}" data-event-id="${escapeHtml(ev.id)}"${focusAttrs}${borderStyle}>
                     <div class="week-ev-head"><span class="week-ev-time tabular">${escapeHtml(t)}</span>${live.badge ? `<span class="ev-live-badge is-${live.state}">${escapeHtml(live.badge)}</span>` : ''}</div>
-                    <span class="week-ev-title">${escapeHtml(ev.title)}</span>
+                    <span class="week-ev-title">${escapeHtml(ev.title || '')}</span>
                   </button>
                 `;
               }).join('')
@@ -233,7 +233,7 @@ function renderDayLayout(cursor, events, nowDate = new Date()) {
               const { toneClass, borderStyle } = getEventToneAttrs(ev);
               return `
                 <button type="button" class="day-allday-pill${toneClass ? ` ${toneClass}` : ''}" data-event-id="${escapeHtml(ev.id)}"${borderStyle}>
-                  ${escapeHtml(ev.title)}
+                  ${escapeHtml(ev.title || '')}
                 </button>
               `;
             }).join('')}
@@ -258,7 +258,7 @@ function renderDayLayout(cursor, events, nowDate = new Date()) {
                     <span class="day-ev-cal">${escapeHtml(ev.calendarName || '')}</span>
                     ${live.badge ? `<span class="ev-live-badge is-${live.state}">${escapeHtml(live.badge)}</span>` : ''}
                   </div>
-                  <div class="day-ev-title">${escapeHtml(ev.title)}</div>
+                  <div class="day-ev-title">${escapeHtml(ev.title || '')}</div>
                   ${ev.location ? `<div class="day-ev-meta">${ICONS.mapPin} ${escapeHtml(ev.location)}</div>` : ''}
                   ${ev.description ? `<div class="day-ev-desc">${escapeHtml(ev.description)}</div>` : ''}
                 </button>
@@ -272,12 +272,13 @@ function renderDayLayout(cursor, events, nowDate = new Date()) {
 
 function getEventsForDay(events, ymd) {
   return events.filter((ev) => {
+    if (!ev) return false;
     if (ev.isAllDay) {
-      const s = ev.start.slice(0, 10);
-      const e = ev.end.slice(0, 10);
-      return ymd >= s && ymd < e;
+      const s = String(ev.start || '').slice(0, 10);
+      const e = String(ev.end || '').slice(0, 10);
+      return Boolean(s && e) && ymd >= s && ymd < e;
     }
-    return formatYmd(new Date(ev.start)) === ymd;
+    return ev.start ? formatYmd(new Date(ev.start)) === ymd : false;
   });
 }
 

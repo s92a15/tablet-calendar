@@ -1,3 +1,4 @@
+// FILE: js/auto-fit.js
 /**
  * 全站內容感知自適應最大字體引擎 (js/auto-fit.js)
  * 在「完整顯示全部內容、零裁切、零溢位」前提下，自動將字體放到最大。
@@ -44,9 +45,9 @@ function fitTodayPage() {
     binarySearchScale(
       () => body.scrollHeight <= body.clientHeight + 1 && body.scrollWidth <= body.clientWidth + 1,
       (v) => body.style.setProperty('--panel-scale', v.toFixed(3)),
-      0.72,
+      0.62,
       1.85,
-      8
+      9
     );
   });
 }
@@ -64,31 +65,40 @@ function fitCalendarPage() {
 
   const monthCells = document.querySelectorAll('#pageCalendar .month-cell');
   if (monthCells.length) {
-    const maxFont = Math.min(18, Math.max(12, window.innerHeight * 0.023));
+    const maxFont = Math.min(22, Math.max(14, window.innerHeight * 0.03));
     monthCells.forEach((cell) => {
       const eventsBox = cell.querySelector('.month-cell-events');
-      const head = cell.querySelector('.month-cell-head');
       const pills = Array.from(cell.querySelectorAll('.month-pill'));
-      if (!eventsBox || !pills.length || cell.clientHeight <= 0) return;
-      const cs = getComputedStyle(cell);
-      const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
-      const headH = head ? head.offsetHeight : 0;
-      const availH = Math.max(20, cell.clientHeight - padY - headH - 4);
+      if (!eventsBox || !pills.length) return;
+
+      const availH = eventsBox.clientHeight;
+      const availW = eventsBox.clientWidth;
+      if (availH <= 0 || availW <= 0) return;
+
       binarySearchScale(
         () => {
-          const gap = parseFloat(getComputedStyle(eventsBox).rowGap) || 2;
-          const totalH = pills.reduce((sum, el, i) => sum + el.offsetHeight + (i > 0 ? gap : 0), 0);
-          return totalH <= availH && eventsBox.scrollHeight <= availH + 1;
+          const parsedGap = parseFloat(getComputedStyle(eventsBox).rowGap);
+          const gap = Number.isFinite(parsedGap) ? parsedGap : 1;
+          const totalH = pills.reduce(
+            (sum, el, i) => sum + el.getBoundingClientRect().height + (i > 0 ? gap : 0),
+            0
+          );
+          return (
+            totalH <= availH &&
+            eventsBox.scrollHeight <= availH + 1 &&
+            eventsBox.scrollWidth <= eventsBox.clientWidth + 1
+          );
         },
         (v) => {
           cell.style.setProperty('--cell-font', `${v.toFixed(2)}px`);
-          cell.style.setProperty('--cell-gap', v < 10.5 ? '1px' : '2px');
-          cell.style.setProperty('--cell-pad-y', v < 9.5 ? '0px' : '1px');
-          cell.style.setProperty('--cell-lh', v < 10 ? '1.08' : '1.18');
+          cell.style.setProperty('--cell-gap', v < 11 ? '1px' : '2px');
+          cell.style.setProperty('--cell-pad-y', v < 10 ? '0px' : (v < 14 ? '1px' : '2px'));
+          cell.style.setProperty('--cell-pad-x', v < 9.5 ? '3px' : '4px');
+          cell.style.setProperty('--cell-lh', v < 9.5 ? '1.05' : (v < 12 ? '1.12' : '1.18'));
         },
-        7.0,
+        5.5,
         maxFont,
-        9
+        10
       );
     });
   }
