@@ -87,10 +87,17 @@ export function renderCalendarView(container, state, actions) {
   });
 
   container.querySelectorAll('[data-select-ymd]').forEach((cell) => {
-    cell.addEventListener('click', () => {
+    const openDay = () => {
       const ymd = cell.dataset.selectYmd;
       actions.selectCalendarDate(ymd);
       actions.openDayEventsDialog(ymd, getEventsForDay(visibleEvents, ymd));
+    };
+    cell.addEventListener('click', openDay);
+    cell.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openDay();
+      }
     });
   });
 
@@ -140,7 +147,7 @@ function renderMonthLayout(cursor, todayYmd, selectedYmd, events, nowDate = new 
     const densityCls = dayEvents.length === 1 ? 'is-single' : (dayEvents.length >= 2 ? 'is-multi' : '');
 
     cells.push(`
-      <button type="button" class="month-cell ${isOtherMonth ? 'is-muted' : ''} ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''}" data-select-ymd="${ymd}"${hasMonthFocus ? ' data-pet-focus="event" data-pet-priority="1"' : ''}>
+      <div role="button" tabindex="0" class="month-cell ${isOtherMonth ? 'is-muted' : ''} ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''}" data-select-ymd="${ymd}"${hasMonthFocus ? ' data-pet-focus="event" data-pet-priority="1"' : ''}>
         <div class="month-cell-head">
           <span class="month-day-num tabular">${dt.getDate()}</span>
         </div>
@@ -154,7 +161,7 @@ function renderMonthLayout(cursor, todayYmd, selectedYmd, events, nowDate = new 
             `;
           }).join('')}
         </div>
-      </button>
+      </div>
     `);
   }
 

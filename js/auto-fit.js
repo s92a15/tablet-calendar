@@ -42,11 +42,11 @@ function fitTodayPage() {
     const body = document.querySelector(`#pageToday ${sel}`);
     if (!body || body.clientHeight <= 0) return;
     binarySearchScale(
-      () => body.scrollHeight <= body.clientHeight + 1 &&
-        Array.from(body.querySelectorAll('.event-title, .task-title')).every((el) => el.scrollWidth <= el.clientWidth + 1),
+      () => body.scrollHeight <= body.clientHeight + 1 && body.scrollWidth <= body.clientWidth + 1,
       (v) => body.style.setProperty('--panel-scale', v.toFixed(3)),
       0.72,
-      1.95
+      1.85,
+      8
     );
   });
 }
@@ -64,24 +64,31 @@ function fitCalendarPage() {
 
   const monthCells = document.querySelectorAll('#pageCalendar .month-cell');
   if (monthCells.length) {
-    const maxFont = Math.min(19, Math.max(11.5, window.innerHeight * 0.026));
+    const maxFont = Math.min(18, Math.max(12, window.innerHeight * 0.023));
     monthCells.forEach((cell) => {
       const eventsBox = cell.querySelector('.month-cell-events');
-      if (!eventsBox || !cell.querySelector('.month-pill') || cell.clientHeight <= 0) return;
+      const head = cell.querySelector('.month-cell-head');
+      const pills = Array.from(cell.querySelectorAll('.month-pill'));
+      if (!eventsBox || !pills.length || cell.clientHeight <= 0) return;
+      const cs = getComputedStyle(cell);
+      const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+      const headH = head ? head.offsetHeight : 0;
+      const availH = Math.max(20, cell.clientHeight - padY - headH - 4);
       binarySearchScale(
-        () =>
-          eventsBox.scrollHeight <= eventsBox.clientHeight + 1 &&
-          cell.scrollHeight <= cell.clientHeight + 1 &&
-          eventsBox.scrollWidth <= eventsBox.clientWidth + 1,
+        () => {
+          const gap = parseFloat(getComputedStyle(eventsBox).rowGap) || 2;
+          const totalH = pills.reduce((sum, el, i) => sum + el.offsetHeight + (i > 0 ? gap : 0), 0);
+          return totalH <= availH && eventsBox.scrollHeight <= availH + 1;
+        },
         (v) => {
           cell.style.setProperty('--cell-font', `${v.toFixed(2)}px`);
           cell.style.setProperty('--cell-gap', v < 10.5 ? '1px' : '2px');
           cell.style.setProperty('--cell-pad-y', v < 9.5 ? '0px' : '1px');
-          cell.style.setProperty('--cell-lh', v < 10 ? '1.08' : '1.2');
+          cell.style.setProperty('--cell-lh', v < 10 ? '1.08' : '1.18');
         },
-        6.5,
+        7.0,
         maxFont,
-        8
+        9
       );
     });
   }

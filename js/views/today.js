@@ -282,12 +282,17 @@ function renderTodayEventItem(ev, showAccountTag = false, nowDate = new Date(), 
   return `
     <button type="button" class="event-row${liveClass}${rowToneClass}" data-event-id="${escapeHtml(ev.id)}"${focusAttrs}>
       <span class="event-bar" style="background-color: ${barColor}"></span>
-      <span class="event-time tabular">${escapeHtml(timeText)}</span>
-      ${acctTag}
-      ${liveBadge}
-      <span class="event-title">${escapeHtml(ev.isAllDay ? String(ev.title || '').replace(/^全天[:：]\s*/, '') : ev.title)}</span>
-      ${ev.location ? `<span class="event-loc">${ICONS.mapPin} ${escapeHtml(ev.location)}</span>` : ''}
+      <div class="event-content">
+        <div class="event-meta-row">
+          <span class="event-time tabular">${escapeHtml(timeText)}</span>
+          ${acctTag}
+          ${liveBadge}
+          ${ev.location ? `<span class="event-loc">${ICONS.mapPin} ${escapeHtml(ev.location)}</span>` : ''}
+        </div>
+        <div class="event-title">${escapeHtml(ev.isAllDay ? String(ev.title || '').replace(/^全天[:：]\s*/, '') : ev.title)}</div>
+      </div>
     </button>
+  `;
   `;
 }
 
