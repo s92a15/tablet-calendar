@@ -18,7 +18,7 @@ import {
   mutateTask,
   pingPersonalApi,
   pingSchoolApi
-} from './api.js?v=47';
+} from './api.js?v=48';
 import {
   ACCOUNT_COLOR_KEYS,
   getGoogleAccounts,
@@ -33,7 +33,7 @@ import {
   signInWithGoogle,
   signOutGoogle,
   updateGoogleAccountMeta
-} from './google-auth.js?v=47';
+} from './google-auth.js?v=48';
 import { computeAutoFocusTarget, computePetFocusState } from './auto-focus.js';
 import { createPetOverlay } from './pet-overlay.js';
 import { fitAllPages, fitAllPagesNow, fitDetailDialog } from './auto-fit.js';
@@ -549,6 +549,27 @@ async function syncSchoolTimetable(force = false) {
 let personalReqSeq = 0;
 let todayWindowEvents = [];
 let cursorRangeEvents = [];
+let lastMinuteKey = '';
+let lastYmd = formatYmd(state.now);
+let tasksSyncInFlight = false;
+let lastTasksSyncAt = 0;
+const TOKEN_PROACTIVE_REFRESH_MS = 5 * 60 * 1000;
+const SILENT_REFRESH_COOLDOWN_MS = 60 * 1000;
+const IDLE_THRESHOLD_MS = 10 * 60 * 1000;
+const taskListEtags = new Map();
+const silentRefreshTryAtByEmail = new Map();
+const listCommitSeq = new Map();
+let tasksReqSeq = 0;
+let tasksCommitSeq = 0;
+let tasksPollTimer = 0;
+let tasksPollErrorStreak = 0;
+let refreshTokenInFlight = null;
+let silentRefreshBlocked = false;
+let googleTasksRateLimitedUntil = 0;
+let disableConditionalEtag = false;
+let tasksSyncAbortController = null;
+let pendingTasksSyncOpts = null;
+let lastUserActivityAt = Date.now();
 
 function mergeDualWindowEvents(todayEvs, cursorEvs) {
   const byKey = new Map();
@@ -1240,21 +1261,6 @@ petToggleBtn?.addEventListener('click', () => {
   showToast(next ? '已喚出三花小貓' : '已讓小貓去休息');
 });
 
-updatePetBtnUi();
-updateAutoFocusBtnUi();
-updateGoogleAuthUi(false);
-renderAll();
-ignoreSnapUntil = Date.now() + 600;
-actions.goToPage(1, true);
-window.addEventListener('load', () => {
-  if (state.ui.activePage === 1) actions.goToPage(1, true);
-}, { once: true });
-syncSchoolTimetable(false);
-syncPersonalAll();
-
-let lastMinuteKey = '';
-let lastYmd = formatYmd(state.now);
-
 function tickClock(forceCheck = false) {
   const now = new Date();
   state.now = now;
@@ -1278,26 +1284,6 @@ function tickClock(forceCheck = false) {
     runAutoFocusCheck();
   }
 }
-
-let tasksSyncInFlight = false;
-let lastTasksSyncAt = 0;
-const TOKEN_PROACTIVE_REFRESH_MS = 5 * 60 * 1000;
-const SILENT_REFRESH_COOLDOWN_MS = 60 * 1000;
-const IDLE_THRESHOLD_MS = 10 * 60 * 1000;
-const taskListEtags = new Map();
-const silentRefreshTryAtByEmail = new Map();
-const listCommitSeq = new Map();
-let tasksReqSeq = 0;
-let tasksCommitSeq = 0;
-let tasksPollTimer = 0;
-let tasksPollErrorStreak = 0;
-let refreshTokenInFlight = null;
-let silentRefreshBlocked = false;
-let googleTasksRateLimitedUntil = 0;
-let disableConditionalEtag = false;
-let tasksSyncAbortController = null;
-let pendingTasksSyncOpts = null;
-let lastUserActivityAt = Date.now();
 
 ['pointerdown', 'keydown'].forEach((evt) => {
   window.addEventListener(evt, () => { lastUserActivityAt = Date.now(); }, { passive: true });
@@ -1597,6 +1583,18 @@ window.addEventListener('online', () => {
     syncTasksOnly({ force: false, bypassThrottle: true, fullLists: true });
   }
 });
+
+updatePetBtnUi();
+updateAutoFocusBtnUi();
+updateGoogleAuthUi(false);
+renderAll();
+ignoreSnapUntil = Date.now() + 600;
+actions.goToPage(1, true);
+window.addEventListener('load', () => {
+  if (state.ui.activePage === 1) actions.goToPage(1, true);
+}, { once: true });
+syncSchoolTimetable(false);
+syncPersonalAll();
 
 setInterval(() => tickClock(false), 1000);
 

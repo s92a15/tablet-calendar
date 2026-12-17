@@ -117,3 +117,12 @@ test('css/tokens.css uses transition: none !important under prefers-reduced-moti
   assert.ok(!tokensCss.includes('transition-duration: 0.01ms'), '0.01ms transition-duration breaks synchronous auto-fit reflow');
   assert.ok(tokensCss.includes('transition: none !important;'), 'prefers-reduced-motion must use transition: none !important;');
 });
+
+test('js/app.js has no top-level let/const declarations after syncPersonalAll() boot call (prevents TDZ)', () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+  const lines = appSrc.split(/\r?\n/);
+  const bootIdx = lines.findLastIndex((l) => l.trim() === 'syncPersonalAll();');
+  assert.ok(bootIdx > 0, 'expected syncPersonalAll(); boot call');
+  const afterBoot = lines.slice(bootIdx + 1).filter((l) => /^(let|const)\s+/.test(l));
+  assert.deepEqual(afterBoot, [], `Top-level declarations after boot cause TDZ: ${afterBoot.join(', ')}`);
+});
