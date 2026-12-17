@@ -166,6 +166,60 @@ async function fetchGoogleJson(url, accessToken, options = {}) {
   }
 }
 
+export function computeTasksPollDelayMs({ activePage = 1, hidden = false, errorStreak = 0 } = {}) {
+  const base = !hidden && (activePage === 1 || activePage === 3) ? 6000 : 30000;
+  if (errorStreak > 0) {
+    return Math.min(60000, base * Math.pow(2, Math.min(errorStreak, 4)));
+  }
+  return base;
+}
+
+export async function fetchGoogleTaskListItems(accessToken, listId, etag = '') {
+  const u = new URL(`https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(listId)}/tasks`);
+  u.searchParams.set('showCompleted', 'true');
+  u.searchParams.set('showHidden', 'false');
+  u.searchParams.set('maxResults', '100');
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(u.toString(), {
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        ...(etag ? { 'If-None-Match': etag } : {})
+      },
+      signal: controller.signal
+    });
+    if (res.status === 304) {
+      return {
+        notModified: true,
+        etag: res.headers?.get?.('etag') || etag,
+        items: null
+      };
+    }
+    if (res.status === 401) {
+      const err = new Error('Google 登入已過期');
+      err.code = 'AUTH_EXPIRED';
+      throw err;
+    }
+    if (!res.ok) {
+      const err = new Error(`Google API HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    const data = await res.json();
+    const rawItems = (data && data.items) || [];
+    const items = rawItems
+      .filter((it) => it.title || it.status === 'completed')
+      .map(mapGoogleTaskItem);
+    const nextEtag = res.headers?.get?.('etag') || (data && data.etag) || '';
+    return { notModified: false, etag: nextEtag, items };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchGoogleTasksData(accessToken) {
   const listsRes = await fetchGoogleJson(
     'https://tasks.googleapis.com/tasks/v1/users/@me/lists?maxResults=50',

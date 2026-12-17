@@ -2,9 +2,11 @@
  * 平板電子日曆 PWA 主進入點 (js/app.js)
  */
 import {
+  computeTasksPollDelayMs,
   fetchCalendarRange,
   fetchGoogleCalendarRange,
   fetchGooglePersonalBootstrap,
+  fetchGoogleTaskListItems,
   fetchGoogleTasksData,
   fetchMultiGoogleCalendarRange,
   fetchMultiGooglePersonalBootstrap,
@@ -250,6 +252,7 @@ const actions = {
       target.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
     }
     setActiveTab(idx);
+    scheduleNextTasksPoll();
     if (idx === 1 || idx === 3) syncTasksOnly();
   },
   openSettings() {
@@ -388,6 +391,7 @@ const actions = {
     state.config.activeTaskListId = listId;
     saveConfig(state.config);
     renderAll();
+    syncTasksOnly();
   },
   setTaskFilter(filter) {
     state.ui.taskFilter = filter;
@@ -613,6 +617,8 @@ async function syncPersonalAll() {
           tasksByList: data.tasksByList || {}
         });
         state.personal = { ...data, events: mergedEvents, isDemo: false };
+        taskListEtags.clear();
+        tasksPollErrorStreak = 0;
         saveSwrCache('personal', state.personal);
         state.ui.lastSyncAt = new Date();
         setSyncText(`已同步 ${formatTime12(new Date())}`);
@@ -923,6 +929,7 @@ bindHorizontalSnapSync(scroller, pages, (idx) => {
     pauseAutoFocusTemporarily();
   }
   setActiveTab(idx);
+  scheduleNextTasksPoll();
   if (idx === 1 || idx === 3) syncTasksOnly();
 });
 
@@ -1242,13 +1249,41 @@ function tickClock(forceCheck = false) {
 
 let tasksSyncInFlight = false;
 let lastTasksSyncAt = 0;
+const TOKEN_PROACTIVE_REFRESH_MS = 5 * 60 * 1000;
+const SILENT_REFRESH_COOLDOWN_MS = 60 * 1000;
+const taskListEtags = new Map();
 let tasksReqSeq = 0;
+let tasksPollTimer = 0;
+let tasksPollErrorStreak = 0;
+let lastSilentRefreshTryAt = 0;
+
+function scheduleNextTasksPoll() {
+  if (tasksPollTimer) {
+    clearTimeout(tasksPollTimer);
+    tasksPollTimer = 0;
+  }
+  const delay = computeTasksPollDelayMs({
+    activePage: state.ui.activePage,
+    hidden: document.hidden,
+    errorStreak: tasksPollErrorStreak
+  });
+  tasksPollTimer = setTimeout(() => {
+    tasksPollTimer = 0;
+    syncTasksOnly();
+  }, delay);
+}
 
 async function syncTasksOnly({ force = false } = {}) {
-  if (!force && document.hidden) return;
+  if (!force && document.hidden) {
+    scheduleNextTasksPoll();
+    return;
+  }
   const nowMs = Date.now();
   if (tasksSyncInFlight) return;
-  if (!force && nowMs - lastTasksSyncAt < 5000) return;
+  if (!force && nowMs - lastTasksSyncAt < 2500) {
+    scheduleNextTasksPoll();
+    return;
+  }
 
   tasksSyncInFlight = true;
   lastTasksSyncAt = nowMs;
@@ -1259,8 +1294,10 @@ async function syncTasksOnly({ force = false } = {}) {
       if (!state.config.googleClientId) return;
       let primary = getPrimaryGoogleAccount();
       if (!primary) return;
-      if (!isAccountSessionValid(primary)) {
-        if (!force) return;
+      const expiresInMs = Number(primary.expiresAt) - Date.now();
+      const needsRefresh = !isAccountSessionValid(primary) || expiresInMs <= TOKEN_PROACTIVE_REFRESH_MS;
+      if (needsRefresh && (force || nowMs - lastSilentRefreshTryAt >= SILENT_REFRESH_COOLDOWN_MS)) {
+        lastSilentRefreshTryAt = nowMs;
         try {
           await signInGoogleAccount(state.config.googleClientId, {
             silent: true,
@@ -1270,11 +1307,45 @@ async function syncTasksOnly({ force = false } = {}) {
           primary = getPrimaryGoogleAccount();
         } catch {}
       }
-      if (!primary || !isAccountSessionValid(primary)) return;
+      if (!primary || !isAccountSessionValid(primary)) {
+        updateGoogleAuthUi(true);
+        return;
+      }
+
+      const cachedLists = state.personal.taskLists || [];
+      if (!force && cachedLists.length > 0) {
+        const activeListId = state.config.activeTaskListId || cachedLists[0].id;
+        const listRes = await fetchGoogleTaskListItems(
+          primary.accessToken,
+          activeListId,
+          taskListEtags.get(activeListId) || ''
+        );
+        if (reqSeq !== tasksReqSeq) return;
+        tasksPollErrorStreak = 0;
+        if (listRes.notModified) return;
+        if (listRes.etag) taskListEtags.set(activeListId, listRes.etag);
+        const prevItems = (state.personal.tasksByList && state.personal.tasksByList[activeListId]) || [];
+        if (JSON.stringify(prevItems) !== JSON.stringify(listRes.items)) {
+          state.personal = {
+            ...state.personal,
+            tasksByList: { ...(state.personal.tasksByList || {}), [activeListId]: listRes.items },
+            isDemo: false
+          };
+          saveSwrCache('personal', state.personal);
+          state.ui.lastSyncAt = new Date();
+          setSyncText(`已同步 ${formatTime12(new Date())}`);
+          renderAll();
+        }
+        return;
+      }
+
+      if (force) taskListEtags.clear();
       res = await fetchGoogleTasksData(primary.accessToken);
+      tasksPollErrorStreak = 0;
     } else {
       if (!state.config.personalUrl || !state.config.personalToken) return;
       res = await fetchTasksOnly(state.config.personalUrl, state.config.personalToken);
+      tasksPollErrorStreak = 0;
     }
 
     if (reqSeq !== tasksReqSeq || !res || !res.taskLists) return;
@@ -1299,18 +1370,22 @@ async function syncTasksOnly({ force = false } = {}) {
       renderAll();
     }
   } catch (err) {
+    tasksPollErrorStreak = Math.min(tasksPollErrorStreak + 1, 6);
     if (err && err.code === 'AUTH_EXPIRED') {
+      taskListEtags.clear();
       updateGoogleAuthUi(true);
     }
   } finally {
     tasksSyncInFlight = false;
+    scheduleNextTasksPoll();
   }
 }
 
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     tickClock(true);
-    syncTasksOnly();
+    syncTasksOnly({ force: false });
+    scheduleNextTasksPoll();
   }
 });
 
@@ -1319,7 +1394,7 @@ window.addEventListener('online', () => syncTasksOnly({ force: true }));
 setInterval(() => tickClock(false), 1000);
 
 setInterval(() => syncSchoolTimetable(false), 90 * 1000);
-setInterval(() => syncTasksOnly(), 25 * 1000);
+scheduleNextTasksPoll();
 setInterval(() => syncPersonalAll(), 2 * 60 * 1000);
 
 if ('serviceWorker' in navigator) {
