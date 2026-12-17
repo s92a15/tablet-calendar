@@ -1,16 +1,16 @@
-const CACHE_NAME = 'tablet-cal-shell-v46';
+const CACHE_NAME = 'tablet-cal-shell-v47';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/tokens.css?v=46',
-  './css/app.css?v=46',
-  './css/pet.css?v=46',
-  './js/app.js?v=46',
+  './css/tokens.css?v=47',
+  './css/app.css?v=47',
+  './css/pet.css?v=47',
+  './js/app.js?v=47',
   './js/auto-fit.js',
   './js/auto-focus.js',
-  './js/api.js',
-  './js/google-auth.js',
+  './js/api.js?v=47',
+  './js/google-auth.js?v=47',
   './js/pet-overlay.js',
   './assets/pet/anim/idle_sit.webp',
   './assets/pet/anim/walk.webp',

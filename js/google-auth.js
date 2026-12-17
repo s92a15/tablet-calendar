@@ -248,35 +248,46 @@ export async function signInGoogleAccount(
 
   const tokenResponse = await new Promise((resolve, reject) => {
     let settled = false;
+    let silentTimer = 0;
     const finishResolve = (val) => {
       if (!settled) {
         settled = true;
+        if (silentTimer) clearTimeout(silentTimer);
         resolve(val);
       }
     };
     const finishReject = (err) => {
       if (!settled) {
         settled = true;
+        if (silentTimer) clearTimeout(silentTimer);
         reject(err);
       }
     };
+
+    if (silent) {
+      silentTimer = setTimeout(() => {
+        const e = new Error('Google silent sign-in timed out.');
+        e.gisCode = 'timeout';
+        finishReject(e);
+      }, 12000);
+    }
 
     const tokenClient = globalThis.google.accounts.oauth2.initTokenClient({
       client_id: clientId,
       scope,
       callback: (resp) => {
         if (!resp || resp.error) {
-          finishReject(
-            new Error(resp?.error_description || resp?.error || 'Google sign-in failed.')
-          );
+          const e = new Error(resp?.error_description || resp?.error || 'Google sign-in failed.');
+          e.gisCode = String(resp?.error || '');
+          finishReject(e);
           return;
         }
         finishResolve(resp);
       },
       error_callback: (err) => {
-        finishReject(
-          new Error(err?.message || err?.type || 'Google sign-in popup error.')
-        );
+        const e = new Error(err?.message || err?.type || 'Google sign-in popup error.');
+        e.gisCode = String(err?.type || '');
+        finishReject(e);
       },
     });
 
@@ -349,6 +360,21 @@ export async function signInGoogleAccount(
     getGoogleAccounts().find((acc) => normalizeEmail(acc.email) === canonicalLower) ||
     savedAccount
   );
+}
+
+export function invalidateGoogleAccountSession(email) {
+  const target = normalizeEmail(email);
+  if (!target) return;
+  const accounts = getGoogleAccounts();
+  let changed = false;
+  const updated = accounts.map((acc) => {
+    if (normalizeEmail(acc.email) === target && (acc.accessToken || acc.expiresAt)) {
+      changed = true;
+      return { ...acc, accessToken: '', expiresAt: 0 };
+    }
+    return acc;
+  });
+  if (changed) saveGoogleAccounts(updated);
 }
 
 export function signInWithGoogle(clientId, opts = {}) {

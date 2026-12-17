@@ -166,64 +166,145 @@ async function fetchGoogleJson(url, accessToken, options = {}) {
   }
 }
 
-export function computeTasksPollDelayMs({ activePage = 1, hidden = false, errorStreak = 0 } = {}) {
-  const base = !hidden && (activePage === 1 || activePage === 3) ? 6000 : 30000;
+export function computeTasksPollDelayMs({
+  activePage = 1,
+  hidden = false,
+  idle = false,
+  errorStreak = 0,
+  isRateLimit = false,
+  retryAfterMs = 0,
+  jitterRatio = 0
+} = {}) {
+  if (hidden) return 30000;
+  const base = activePage === 1 || activePage === 3 ? (idle ? 15000 : 6000) : 30000;
+  if (isRateLimit) {
+    const exp = Math.min(15 * 60 * 1000, 30000 * Math.pow(2, Math.min(Math.max(0, errorStreak - 1), 5)));
+    const raw = Math.max(Number(retryAfterMs) || 0, exp);
+    return Math.round(raw * (1 + jitterRatio));
+  }
   if (errorStreak > 0) {
-    return Math.min(60000, base * Math.pow(2, Math.min(errorStreak, 4)));
+    const raw = Math.min(120000, base * Math.pow(2, Math.min(errorStreak, 4)));
+    return Math.round(raw * (1 + jitterRatio));
   }
   return base;
 }
 
-export async function fetchGoogleTaskListItems(accessToken, listId, etag = '') {
-  const u = new URL(`https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(listId)}/tasks`);
-  u.searchParams.set('showCompleted', 'true');
-  u.searchParams.set('showHidden', 'false');
-  u.searchParams.set('maxResults', '100');
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  try {
-    const res = await fetch(u.toString(), {
-      cache: 'no-store',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        ...(etag ? { 'If-None-Match': etag } : {})
-      },
-      signal: controller.signal
-    });
-    if (res.status === 304) {
-      return {
-        notModified: true,
-        etag: res.headers?.get?.('etag') || etag,
-        items: null
-      };
-    }
-    if (res.status === 401) {
-      const err = new Error('Google 登入已過期');
-      err.code = 'AUTH_EXPIRED';
-      throw err;
-    }
-    if (!res.ok) {
-      const err = new Error(`Google API HTTP ${res.status}`);
-      err.status = res.status;
-      throw err;
-    }
-    const data = await res.json();
-    const rawItems = (data && data.items) || [];
-    const items = rawItems
-      .filter((it) => it.title || it.status === 'completed')
-      .map(mapGoogleTaskItem);
-    const nextEtag = res.headers?.get?.('etag') || (data && data.etag) || '';
-    return { notModified: false, etag: nextEtag, items };
-  } finally {
-    clearTimeout(timer);
+function parseRetryAfterMs(headerVal) {
+  if (!headerVal) return 0;
+  const sec = Number(headerVal);
+  if (Number.isFinite(sec) && sec >= 0) {
+    return Math.min(15 * 60 * 1000, Math.round(sec * 1000));
   }
+  const dateMs = Date.parse(headerVal);
+  if (Number.isFinite(dateMs)) {
+    return Math.min(15 * 60 * 1000, Math.max(0, dateMs - Date.now()));
+  }
+  return 0;
 }
 
-export async function fetchGoogleTasksData(accessToken) {
+async function parseGoogleApiError(res) {
+  const err = new Error(`Google API HTTP ${res.status}`);
+  err.status = res.status;
+  err.retryAfterMs = parseRetryAfterMs(res.headers?.get?.('retry-after'));
+  if (res.status === 429 || res.status === 403) {
+    let reason = '';
+    try {
+      const body = await res.json();
+      reason = String(body?.error?.errors?.[0]?.reason || '');
+    } catch {}
+    err.isRateLimit =
+      res.status === 429 ||
+      reason === 'rateLimitExceeded' ||
+      reason === 'userRateLimitExceeded' ||
+      reason === 'dailyLimitExceeded';
+    err.isDailyQuota = reason === 'dailyLimitExceeded';
+  }
+  return err;
+}
+
+export async function fetchGoogleTaskListItems(accessToken, listId, etag = '', { signal } = {}) {
+  const MAX_PAGES = 5;
+  const items = [];
+  let pageToken = '';
+  let firstEtag = '';
+  let isSinglePage = false;
+
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const u = new URL(`https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(listId)}/tasks`);
+    u.searchParams.set('showCompleted', 'true');
+    u.searchParams.set('showHidden', 'false');
+    u.searchParams.set('maxResults', '100');
+    if (pageToken) u.searchParams.set('pageToken', pageToken);
+
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, REQUEST_TIMEOUT_MS);
+    const onAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) controller.abort();
+      else signal.addEventListener('abort', onAbort, { once: true });
+    }
+    try {
+      const res = await fetch(u.toString(), {
+        cache: 'no-store',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          ...(page === 0 && etag ? { 'If-None-Match': etag } : {})
+        },
+        signal: controller.signal
+      });
+      if (page === 0 && res.status === 304) {
+        return {
+          notModified: true,
+          etag: res.headers?.get?.('etag') || etag,
+          items: null
+        };
+      }
+      if (res.status === 401) {
+        const err = new Error('Google 登入已過期');
+        err.code = 'AUTH_EXPIRED';
+        throw err;
+      }
+      if (!res.ok) {
+        throw await parseGoogleApiError(res);
+      }
+      const data = await res.json();
+      const rawItems = (data && data.items) || [];
+      for (const it of rawItems) {
+        if (it.title || it.status === 'completed') {
+          items.push(mapGoogleTaskItem(it));
+        }
+      }
+      pageToken = (data && data.nextPageToken) || '';
+      if (page === 0 && !pageToken) {
+        isSinglePage = true;
+        firstEtag = res.headers?.get?.('etag') || (data && data.etag) || '';
+      }
+      if (!pageToken) break;
+    } catch (err) {
+      if (timedOut && !(signal && signal.aborted)) {
+        const te = new Error('Google Tasks request timed out');
+        te.name = 'TimeoutError';
+        throw te;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
+    }
+  }
+
+  return { notModified: false, etag: isSinglePage ? firstEtag : '', items };
+}
+
+export async function fetchGoogleTasksData(accessToken, { signal } = {}) {
   const listsRes = await fetchGoogleJson(
     'https://tasks.googleapis.com/tasks/v1/users/@me/lists?maxResults=50',
-    accessToken
+    accessToken,
+    signal ? { signal } : {}
   );
   const rawLists = (listsRes && listsRes.items) || [];
   const taskLists = rawLists.map((l) => ({ id: l.id, title: l.title }));
@@ -231,15 +312,8 @@ export async function fetchGoogleTasksData(accessToken) {
 
   await Promise.all(
     taskLists.map(async (l) => {
-      const u = new URL(`https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(l.id)}/tasks`);
-      u.searchParams.set('showCompleted', 'true');
-      u.searchParams.set('showHidden', 'false');
-      u.searchParams.set('maxResults', '100');
-      const tData = await fetchGoogleJson(u.toString(), accessToken);
-      const items = (tData && tData.items) || [];
-      tasksByList[l.id] = items
-        .filter((it) => it.title || it.status === 'completed')
-        .map(mapGoogleTaskItem);
+      const res = await fetchGoogleTaskListItems(accessToken, l.id, '', { signal });
+      tasksByList[l.id] = res.items || [];
     })
   );
 

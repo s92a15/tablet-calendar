@@ -40,7 +40,7 @@ test('fetchGoogleTasksData passes cache: no-store and returns updated taskLists 
   }
 });
 
-test('fetchGoogleTaskListItems sends If-None-Match, handles 304, 200, 401, and 429', async () => {
+test('fetchGoogleTaskListItems sends If-None-Match on page 1 only, paginates nextPageToken, handles 304/401/403/429', async () => {
   const origFetch = globalThis.fetch;
   try {
     let seenHeader = null;
@@ -53,33 +53,58 @@ test('fetchGoogleTaskListItems sends If-None-Match, handles 304, 200, 401, and 4
     assert.equal(r304.notModified, true);
     assert.equal(r304.items, null);
 
-    globalThis.fetch = async () => ({
-      ok: true,
-      status: 200,
-      headers: { get: () => null },
-      json: async () => ({ etag: '"etag-v2"', items: [{ id: 't1', title: '買牛奶', status: 'needsAction' }] })
-    });
-    const r200 = await fetchGoogleTaskListItems('tok', 'list-1');
+    const seenHeaders = [];
+    globalThis.fetch = async (url, init) => {
+      seenHeaders.push(init?.headers?.['If-None-Match'] || null);
+      if (String(url).includes('pageToken=p2')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({ items: [{ id: 't2', title: '第二頁', status: 'needsAction' }] })
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          etag: '"etag-v2"',
+          nextPageToken: 'p2',
+          items: [{ id: 't1', title: '買牛奶', status: 'needsAction' }]
+        })
+      };
+    };
+    const r200 = await fetchGoogleTaskListItems('tok', 'list-1', '"old-etag"');
+    assert.deepEqual(seenHeaders, ['"old-etag"', null]);
     assert.equal(r200.notModified, false);
-    assert.equal(r200.etag, '"etag-v2"');
-    assert.equal(r200.items[0].title, '買牛奶');
+    assert.equal(r200.etag, '');
+    assert.equal(r200.items.length, 2);
+    assert.equal(r200.items[1].title, '第二頁');
 
     globalThis.fetch = async () => ({ ok: false, status: 401 });
     await assert.rejects(() => fetchGoogleTaskListItems('tok', 'list-1'), (err) => err.code === 'AUTH_EXPIRED');
 
-    globalThis.fetch = async () => ({ ok: false, status: 429 });
-    await assert.rejects(() => fetchGoogleTaskListItems('tok', 'list-1'), (err) => err.status === 429);
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 429,
+      headers: { get: (k) => (k === 'retry-after' ? '12' : null) },
+      json: async () => ({ error: { errors: [{ reason: 'rateLimitExceeded' }] } })
+    });
+    await assert.rejects(
+      () => fetchGoogleTaskListItems('tok', 'list-1'),
+      (err) => err.status === 429 && err.isRateLimit === true && err.retryAfterMs === 12000
+    );
   } finally {
     globalThis.fetch = origFetch;
   }
 });
 
-test('computeTasksPollDelayMs returns 6s on active Today/Tasks, 30s otherwise, and caps backoff at 60s', () => {
-  assert.equal(computeTasksPollDelayMs({ activePage: 1, hidden: false, errorStreak: 0 }), 6000);
-  assert.equal(computeTasksPollDelayMs({ activePage: 3, hidden: false, errorStreak: 0 }), 6000);
+test('computeTasksPollDelayMs handles active, idle, background, and rate-limit backoff', () => {
+  assert.equal(computeTasksPollDelayMs({ activePage: 1, hidden: false, idle: false, errorStreak: 0 }), 6000);
+  assert.equal(computeTasksPollDelayMs({ activePage: 3, hidden: false, idle: true, errorStreak: 0 }), 15000);
   assert.equal(computeTasksPollDelayMs({ activePage: 0, hidden: false, errorStreak: 0 }), 30000);
-  assert.equal(computeTasksPollDelayMs({ activePage: 2, hidden: false, errorStreak: 0 }), 30000);
   assert.equal(computeTasksPollDelayMs({ activePage: 1, hidden: true, errorStreak: 0 }), 30000);
   assert.equal(computeTasksPollDelayMs({ activePage: 1, hidden: false, errorStreak: 1 }), 12000);
-  assert.equal(computeTasksPollDelayMs({ activePage: 1, hidden: false, errorStreak: 4 }), 60000);
+  assert.equal(computeTasksPollDelayMs({ isRateLimit: true, errorStreak: 2, retryAfterMs: 45000 }), 60000);
 });

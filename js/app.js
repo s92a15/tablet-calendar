@@ -18,13 +18,14 @@ import {
   mutateTask,
   pingPersonalApi,
   pingSchoolApi
-} from './api.js';
+} from './api.js?v=47';
 import {
   ACCOUNT_COLOR_KEYS,
   getGoogleAccounts,
   getGoogleEmailHint,
   getGoogleSession,
   getPrimaryGoogleAccount,
+  invalidateGoogleAccountSession,
   isAccountSessionValid,
   removeGoogleAccount,
   setPrimaryGoogleAccount,
@@ -32,7 +33,7 @@ import {
   signInWithGoogle,
   signOutGoogle,
   updateGoogleAccountMeta
-} from './google-auth.js';
+} from './google-auth.js?v=47';
 import { computeAutoFocusTarget, computePetFocusState } from './auto-focus.js';
 import { createPetOverlay } from './pet-overlay.js';
 import { fitAllPages, fitAllPagesNow, fitDetailDialog } from './auto-fit.js';
@@ -234,6 +235,7 @@ let snapRestoreRaf = 0;
 
 const actions = {
   goToPage(idx, instant = false, holdMs = instant ? 350 : 950) {
+    const prevPage = state.ui.activePage;
     const target = pages[idx];
     if (!target) return;
     ignoreSnapUntil = Math.max(ignoreSnapUntil, Date.now() + holdMs);
@@ -252,8 +254,11 @@ const actions = {
       target.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
     }
     setActiveTab(idx);
-    scheduleNextTasksPoll();
-    if (idx === 1 || idx === 3) syncTasksOnly();
+    if ((idx === 1 || idx === 3) && prevPage !== 1 && prevPage !== 3) {
+      syncTasksOnly({ bypassThrottle: false, fullLists: false });
+    } else if (!tasksSyncInFlight && idx !== prevPage) {
+      scheduleNextTasksPoll();
+    }
   },
   openSettings() {
     populateSettingsForm();
@@ -391,7 +396,7 @@ const actions = {
     state.config.activeTaskListId = listId;
     saveConfig(state.config);
     renderAll();
-    syncTasksOnly();
+    syncTasksOnly({ bypassThrottle: true, fullLists: false });
   },
   setTaskFilter(filter) {
     state.ui.taskFilter = filter;
@@ -560,6 +565,7 @@ function mergeDualWindowEvents(todayEvs, cursorEvs) {
 
 async function syncPersonalAll() {
   const reqSeq = ++personalReqSeq;
+  const baseCommitSeq = tasksCommitSeq;
   const anchor = state.now || new Date();
   const start = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - 7);
   const end = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + 14);
@@ -574,16 +580,10 @@ async function syncPersonalAll() {
       updateGoogleAuthUi(false);
       return;
     }
-    // 依序靜默更新過期帳號，避免 GIS 同時彈出多個視窗互相覆蓋
+    // 依序靜默更新過期帳號，共用單一鎖與 popup-block 偵測
     for (const acc of accounts) {
       if (!isAccountSessionValid(acc)) {
-        try {
-          await signInGoogleAccount(state.config.googleClientId, {
-            silent: true,
-            loginHint: acc.email,
-            isPrimary: acc.isPrimary
-          });
-        } catch {}
+        await attemptSilentTokenRefresh(acc, { force: false });
       }
     }
     const latestAccounts = getGoogleAccounts();
@@ -616,14 +616,32 @@ async function syncPersonalAll() {
           taskLists: data.taskLists || [],
           tasksByList: data.tasksByList || {}
         });
-        state.personal = { ...data, events: mergedEvents, isDemo: false };
-        taskListEtags.clear();
-        tasksPollErrorStreak = 0;
+        const nextTasksByList = {};
+        const primaryEmail = getPrimaryGoogleAccount()?.email || 'primary';
+        for (const list of (data.taskLists || [])) {
+          const lid = list.id;
+          const committedNewer =
+            !state.personal?.isDemo &&
+            (listCommitSeq.get(lid) || 0) > baseCommitSeq &&
+            state.personal?.tasksByList &&
+            Object.prototype.hasOwnProperty.call(state.personal.tasksByList, lid);
+          if (committedNewer) {
+            nextTasksByList[lid] = state.personal.tasksByList[lid];
+          } else {
+            nextTasksByList[lid] = (data.tasksByList && data.tasksByList[lid]) || [];
+            taskListEtags.delete(`${primaryEmail}:${lid}`);
+          }
+        }
+        state.personal = { ...data, tasksByList: nextTasksByList, events: mergedEvents, isDemo: false };
+        if (Array.isArray(data.taskLists) && data.taskLists.length > 0) {
+          tasksPollErrorStreak = 0;
+        }
         saveSwrCache('personal', state.personal);
         state.ui.lastSyncAt = new Date();
         setSyncText(`已同步 ${formatTime12(new Date())}`);
         updateGoogleAuthUi(latestAccounts.some((a) => !isAccountSessionValid(a)));
         if (prevSnap !== nextSnap) renderAll();
+        if (!tasksPollTimer && !tasksSyncInFlight) scheduleNextTasksPoll();
         runAutoFocusCheck();
       }
     } catch (err) {
@@ -822,8 +840,13 @@ function refreshSettingsGoogleStatus() {
           isPrimary: Boolean(targetAcc && targetAcc.isPrimary)
         });
         refreshSettingsGoogleStatus();
+        silentRefreshBlocked = false;
+        taskListEtags.clear();
+        tasksPollErrorStreak = 0;
+        googleTasksRateLimitedUntil = 0;
         updateGoogleAuthUi(false);
         await syncPersonalAll();
+        scheduleNextTasksPoll();
         showToast(`已重新登入 ${email}`);
       } catch (err) {
         showToast(`重新登入失敗：${err.message}`, 'error');
@@ -925,12 +948,16 @@ navTabs.forEach((tab) => {
 
 bindHorizontalSnapSync(scroller, pages, (idx) => {
   if (Date.now() < ignoreSnapUntil) return;
-  if (idx !== state.ui.activePage) {
+  const prevPage = state.ui.activePage;
+  if (idx !== prevPage) {
     pauseAutoFocusTemporarily();
   }
   setActiveTab(idx);
-  scheduleNextTasksPoll();
-  if (idx === 1 || idx === 3) syncTasksOnly();
+  if ((idx === 1 || idx === 3) && prevPage !== 1 && prevPage !== 3) {
+    syncTasksOnly({ bypassThrottle: false, fullLists: false });
+  } else if (!tasksSyncInFlight && idx !== prevPage) {
+    scheduleNextTasksPoll();
+  }
 });
 
 autoFocusBtn?.addEventListener('click', () => {
@@ -1075,8 +1102,13 @@ async function handleInteractiveGoogleSignIn(forceSelect = false) {
       isPrimary: existing.length === 0 || Boolean(!forceSelect && firstExpired && firstExpired.isPrimary)
     });
     refreshSettingsGoogleStatus();
+    silentRefreshBlocked = false;
+    taskListEtags.clear();
+    tasksPollErrorStreak = 0;
+    googleTasksRateLimitedUntil = 0;
     updateGoogleAuthUi(false);
     await syncPersonalAll();
+    scheduleNextTasksPoll();
     showToast('Google 帳號已登入並同步');
   } catch (err) {
     showToast(`Google 登入失敗：${err.message}`, 'error');
@@ -1251,21 +1283,92 @@ let tasksSyncInFlight = false;
 let lastTasksSyncAt = 0;
 const TOKEN_PROACTIVE_REFRESH_MS = 5 * 60 * 1000;
 const SILENT_REFRESH_COOLDOWN_MS = 60 * 1000;
+const IDLE_THRESHOLD_MS = 10 * 60 * 1000;
 const taskListEtags = new Map();
+const silentRefreshTryAtByEmail = new Map();
+const listCommitSeq = new Map();
 let tasksReqSeq = 0;
+let tasksCommitSeq = 0;
 let tasksPollTimer = 0;
 let tasksPollErrorStreak = 0;
-let lastSilentRefreshTryAt = 0;
+let refreshTokenInFlight = null;
+let silentRefreshBlocked = false;
+let googleTasksRateLimitedUntil = 0;
+let disableConditionalEtag = false;
+let tasksSyncAbortController = null;
+let pendingTasksSyncOpts = null;
+let lastUserActivityAt = Date.now();
 
-function scheduleNextTasksPoll() {
+['pointerdown', 'keydown'].forEach((evt) => {
+  window.addEventListener(evt, () => { lastUserActivityAt = Date.now(); }, { passive: true });
+});
+
+function clearTasksPollTimer() {
   if (tasksPollTimer) {
     clearTimeout(tasksPollTimer);
     tasksPollTimer = 0;
   }
+}
+
+async function attemptSilentTokenRefresh(acc, { force = false } = {}) {
+  if (!acc || !state.config.googleClientId) return false;
+  if (silentRefreshBlocked) return false;
+  const emailKey = String(acc.email || '').trim().toLowerCase();
+  if (refreshTokenInFlight) {
+    await refreshTokenInFlight;
+    const latest = getGoogleAccounts().find((a) => String(a.email || '').trim().toLowerCase() === emailKey);
+    if (latest && isAccountSessionValid(latest)) return true;
+    if (silentRefreshBlocked) return false;
+  }
+  const nowMs = Date.now();
+  const lastTry = silentRefreshTryAtByEmail.get(emailKey) || 0;
+  if (!force && nowMs - lastTry < SILENT_REFRESH_COOLDOWN_MS) return false;
+  silentRefreshTryAtByEmail.set(emailKey, nowMs);
+  refreshTokenInFlight = (async () => {
+    try {
+      await signInGoogleAccount(state.config.googleClientId, {
+        silent: true,
+        loginHint: acc.email,
+        isPrimary: Boolean(acc.isPrimary)
+      });
+      return true;
+    } catch (err) {
+      const code = String(err?.gisCode || '');
+      if (
+        ['popup_failed_to_open', 'interaction_required', 'login_required', 'popup_closed', 'timeout'].includes(code) ||
+        /popup|interaction|login_required/i.test(err?.message || '')
+      ) {
+        silentRefreshBlocked = true;
+      }
+      return false;
+    } finally {
+      refreshTokenInFlight = null;
+    }
+  })();
+  return refreshTokenInFlight;
+}
+
+function scheduleNextTasksPoll({ isRateLimit = false, retryAfterMs = 0 } = {}) {
+  clearTasksPollTimer();
+  if (document.hidden || navigator.onLine === false) return;
+  const nowMs = Date.now();
+  if (nowMs < googleTasksRateLimitedUntil) {
+    tasksPollTimer = setTimeout(() => {
+      tasksPollTimer = 0;
+      syncTasksOnly();
+    }, Math.max(1000, googleTasksRateLimitedUntil - nowMs));
+    return;
+  }
+  const idle = nowMs - lastUserActivityAt > IDLE_THRESHOLD_MS;
+  const jitter = (isRateLimit || tasksPollErrorStreak > 0) ? (Math.random() * 0.4 - 0.2) : 0;
   const delay = computeTasksPollDelayMs({
     activePage: state.ui.activePage,
     hidden: document.hidden,
-    errorStreak: tasksPollErrorStreak
+    idle,
+    errorStreak: tasksPollErrorStreak,
+    isRateLimit,
+    retryAfterMs,
+    jitterRatio: jitter
   });
   tasksPollTimer = setTimeout(() => {
     tasksPollTimer = 0;
@@ -1273,77 +1376,151 @@ function scheduleNextTasksPoll() {
   }, delay);
 }
 
-async function syncTasksOnly({ force = false } = {}) {
+async function syncTasksOnly({ force = false, bypassThrottle = force, fullLists = force } = {}) {
   if (!force && document.hidden) {
-    scheduleNextTasksPoll();
+    clearTasksPollTimer();
+    return;
+  }
+  if (navigator.onLine === false) {
+    clearTasksPollTimer();
     return;
   }
   const nowMs = Date.now();
-  if (tasksSyncInFlight) return;
-  if (!force && nowMs - lastTasksSyncAt < 2500) {
+  if (nowMs < googleTasksRateLimitedUntil && !force) {
+    scheduleNextTasksPoll();
+    return;
+  }
+  if (tasksSyncInFlight) {
+    if (bypassThrottle || fullLists) {
+      pendingTasksSyncOpts = { force, bypassThrottle, fullLists };
+      if (tasksSyncAbortController) tasksSyncAbortController.abort();
+    }
+    return;
+  }
+  if (!bypassThrottle && nowMs - lastTasksSyncAt < 2500) {
     scheduleNextTasksPoll();
     return;
   }
 
+  clearTasksPollTimer();
   tasksSyncInFlight = true;
   lastTasksSyncAt = nowMs;
   const reqSeq = ++tasksReqSeq;
+  tasksSyncAbortController = new AbortController();
+  const signal = tasksSyncAbortController.signal;
+
+  let shouldReschedule = true;
+  let lastRateLimitErr = null;
+  let retriedAuth = false;
+
   try {
     let res = null;
     if (state.config.personalAuthMode === 'google') {
-      if (!state.config.googleClientId) return;
+      if (!state.config.googleClientId) {
+        shouldReschedule = false;
+        return;
+      }
       let primary = getPrimaryGoogleAccount();
-      if (!primary) return;
-      const expiresInMs = Number(primary.expiresAt) - Date.now();
-      const needsRefresh = !isAccountSessionValid(primary) || expiresInMs <= TOKEN_PROACTIVE_REFRESH_MS;
-      if (needsRefresh && (force || nowMs - lastSilentRefreshTryAt >= SILENT_REFRESH_COOLDOWN_MS)) {
-        lastSilentRefreshTryAt = nowMs;
-        try {
-          await signInGoogleAccount(state.config.googleClientId, {
-            silent: true,
-            loginHint: primary.email,
-            isPrimary: true
-          });
-          primary = getPrimaryGoogleAccount();
-        } catch {}
+      if (!primary) {
+        shouldReschedule = false;
+        return;
+      }
+
+      const exp = Number(primary.expiresAt);
+      const hasValidExp = Number.isFinite(exp) && exp > 0;
+      const needsRefresh =
+        !isAccountSessionValid(primary) ||
+        (hasValidExp && exp - Date.now() <= TOKEN_PROACTIVE_REFRESH_MS);
+
+      if (needsRefresh) {
+        await attemptSilentTokenRefresh(primary, { force: false });
+        primary = getPrimaryGoogleAccount();
       }
       if (!primary || !isAccountSessionValid(primary)) {
         updateGoogleAuthUi(true);
+        shouldReschedule = false;
         return;
       }
 
-      const cachedLists = state.personal.taskLists || [];
-      if (!force && cachedLists.length > 0) {
-        const activeListId = state.config.activeTaskListId || cachedLists[0].id;
-        const listRes = await fetchGoogleTaskListItems(
-          primary.accessToken,
-          activeListId,
-          taskListEtags.get(activeListId) || ''
-        );
-        if (reqSeq !== tasksReqSeq) return;
-        tasksPollErrorStreak = 0;
-        if (listRes.notModified) return;
-        if (listRes.etag) taskListEtags.set(activeListId, listRes.etag);
-        const prevItems = (state.personal.tasksByList && state.personal.tasksByList[activeListId]) || [];
-        if (JSON.stringify(prevItems) !== JSON.stringify(listRes.items)) {
-          state.personal = {
-            ...state.personal,
-            tasksByList: { ...(state.personal.tasksByList || {}), [activeListId]: listRes.items },
-            isDemo: false
-          };
-          saveSwrCache('personal', state.personal);
-          state.ui.lastSyncAt = new Date();
-          setSyncText(`已同步 ${formatTime12(new Date())}`);
-          renderAll();
+      const runGoogleTasksFetch = async () => {
+        const cachedLists = state.personal.taskLists || [];
+        if (!fullLists && !state.personal.isDemo && cachedLists.length > 0) {
+          const activeListId = cachedLists.some((l) => l.id === state.config.activeTaskListId)
+            ? state.config.activeTaskListId
+            : cachedLists[0].id;
+          const etagKey = `${primary.email || 'primary'}:${activeListId}`;
+          const sentEtag = disableConditionalEtag ? '' : (taskListEtags.get(etagKey) || '');
+          try {
+            const listRes = await fetchGoogleTaskListItems(primary.accessToken, activeListId, sentEtag, { signal });
+            if (reqSeq !== tasksReqSeq) return { handled: true };
+            tasksPollErrorStreak = 0;
+            if (listRes.etag) taskListEtags.set(etagKey, listRes.etag);
+            else taskListEtags.delete(etagKey);
+            if (listRes.notModified) return { handled: true };
+            const prevItems = (state.personal.tasksByList && state.personal.tasksByList[activeListId]) || [];
+            if (JSON.stringify(prevItems) !== JSON.stringify(listRes.items)) {
+              tasksCommitSeq += 1;
+              listCommitSeq.set(activeListId, tasksCommitSeq);
+              state.personal = {
+                ...state.personal,
+                tasksByList: { ...(state.personal.tasksByList || {}), [activeListId]: listRes.items },
+                isDemo: false
+              };
+              saveSwrCache('personal', state.personal);
+              state.ui.lastSyncAt = new Date();
+              setSyncText(`已同步 ${formatTime12(new Date())}`);
+              renderAll();
+            }
+            return { handled: true };
+          } catch (err) {
+            if (err && err.name === 'AbortError') throw err;
+            if (sentEtag && (err?.status === 412 || err instanceof TypeError)) {
+              taskListEtags.delete(etagKey);
+              if (err instanceof TypeError) disableConditionalEtag = true;
+            }
+            if (err?.status === 404 || err?.status === 400) {
+              taskListEtags.delete(etagKey);
+              const fullRes = await fetchGoogleTasksData(primary.accessToken, { signal });
+              tasksPollErrorStreak = 0;
+              return { handled: false, res: fullRes };
+            }
+            throw err;
+          }
         }
+        if (fullLists) taskListEtags.clear();
+        const fullRes = await fetchGoogleTasksData(primary.accessToken, { signal });
+        tasksPollErrorStreak = 0;
+        return { handled: false, res: fullRes };
+      };
+
+      while (true) {
+        try {
+          const outcome = await runGoogleTasksFetch();
+          if (outcome.handled) return;
+          res = outcome.res;
+          break;
+        } catch (err) {
+          if (err && err.code === 'AUTH_EXPIRED' && !retriedAuth) {
+            retriedAuth = true;
+            invalidateGoogleAccountSession(primary.email);
+            taskListEtags.clear();
+            const refreshed = await attemptSilentTokenRefresh(primary, { force: true });
+            primary = getPrimaryGoogleAccount();
+            if (refreshed && primary && isAccountSessionValid(primary)) {
+              continue;
+            }
+            updateGoogleAuthUi(true);
+            shouldReschedule = false;
+            return;
+          }
+          throw err;
+        }
+      }
+    } else {
+      if (!state.config.personalUrl || !state.config.personalToken) {
+        shouldReschedule = false;
         return;
       }
-
-      if (force) taskListEtags.clear();
-      res = await fetchGoogleTasksData(primary.accessToken);
-      tasksPollErrorStreak = 0;
-    } else {
-      if (!state.config.personalUrl || !state.config.personalToken) return;
       res = await fetchTasksOnly(state.config.personalUrl, state.config.personalToken);
       tasksPollErrorStreak = 0;
     }
@@ -1370,42 +1547,59 @@ async function syncTasksOnly({ force = false } = {}) {
       renderAll();
     }
   } catch (err) {
+    if (err && err.name === 'AbortError' && signal.aborted) return;
     tasksPollErrorStreak = Math.min(tasksPollErrorStreak + 1, 6);
     if (err && err.code === 'AUTH_EXPIRED') {
       taskListEtags.clear();
       updateGoogleAuthUi(true);
+      shouldReschedule = false;
+      return;
+    }
+    if (err && err.isRateLimit) {
+      lastRateLimitErr = err;
+      const delay = computeTasksPollDelayMs({
+        isRateLimit: true,
+        errorStreak: tasksPollErrorStreak,
+        retryAfterMs: err.retryAfterMs,
+        jitterRatio: Math.random() * 0.4 - 0.2
+      });
+      googleTasksRateLimitedUntil = Date.now() + delay;
     }
   } finally {
     tasksSyncInFlight = false;
-    scheduleNextTasksPoll();
+    tasksSyncAbortController = null;
+    const nextPending = pendingTasksSyncOpts;
+    pendingTasksSyncOpts = null;
+    if (nextPending) {
+      syncTasksOnly(nextPending);
+    } else if (shouldReschedule) {
+      scheduleNextTasksPoll(
+        lastRateLimitErr
+          ? { isRateLimit: true, retryAfterMs: lastRateLimitErr.retryAfterMs }
+          : {}
+      );
+    }
   }
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) {
+  if (document.hidden) {
+    clearTasksPollTimer();
+    if (tasksSyncAbortController) tasksSyncAbortController.abort();
+  } else {
     tickClock(true);
-    syncTasksOnly({ force: false });
-    scheduleNextTasksPoll();
+    syncTasksOnly({ bypassThrottle: true, fullLists: false });
   }
 });
 
-window.addEventListener('online', () => syncTasksOnly({ force: true }));
+window.addEventListener('online', () => {
+  if (!document.hidden) {
+    syncTasksOnly({ force: false, bypassThrottle: true, fullLists: true });
+  }
+});
 
 setInterval(() => tickClock(false), 1000);
 
 setInterval(() => syncSchoolTimetable(false), 90 * 1000);
 scheduleNextTasksPoll();
 setInterval(() => syncPersonalAll(), 2 * 60 * 1000);
-
-if ('serviceWorker' in navigator) {
-  const hadController = Boolean(navigator.serviceWorker.controller);
-  let swRefreshing = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController || swRefreshing) return;
-    swRefreshing = true;
-    window.location.reload();
-  });
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').then((reg) => reg.update()).catch(() => {});
-  });
-}
