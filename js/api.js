@@ -79,9 +79,46 @@ export async function fetchCalendarRange(personalUrl, token, startStr, endStr) {
   return fetchJsonWithTimeout(url);
 }
 
-export async function fetchTasksOnly(personalUrl, token) {
-  const url = buildQueryUrl(personalUrl, { action: 'tasks', token });
-  return fetchJsonWithTimeout(url);
+export async function fetchTasksOnly(personalUrl, token, { listId = '', signal } = {}) {
+  const url = buildQueryUrl(personalUrl, {
+    action: 'tasks',
+    token,
+    ...(listId ? { listId } : {})
+  });
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, REQUEST_TIMEOUT_MS);
+  const onAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  }
+  try {
+    const res = await fetch(url, {
+      cache: 'no-store',
+      redirect: 'follow',
+      signal: controller.signal
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (data && data.ok === false) {
+      throw new Error(data.error || 'API 回傳錯誤');
+    }
+    return data;
+  } catch (err) {
+    if (timedOut && !(signal && signal.aborted)) {
+      const te = new Error('GAS tasks request timed out');
+      te.name = 'TimeoutError';
+      throw te;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener('abort', onAbort);
+  }
 }
 
 export async function mutateTask(personalUrl, token, payload) {
@@ -167,6 +204,7 @@ async function fetchGoogleJson(url, accessToken, options = {}) {
 }
 
 export function computeTasksPollDelayMs({
+  authMode = 'google',
   activePage = 1,
   hidden = false,
   idle = false,
@@ -176,7 +214,10 @@ export function computeTasksPollDelayMs({
   jitterRatio = 0
 } = {}) {
   if (hidden) return 30000;
-  const base = activePage === 1 || activePage === 3 ? (idle ? 15000 : 6000) : 30000;
+  const base =
+    authMode === 'gas'
+      ? (activePage === 1 || activePage === 3 ? (idle ? 30000 : 15000) : 45000)
+      : (activePage === 1 || activePage === 3 ? (idle ? 15000 : 6000) : 30000);
   if (isRateLimit) {
     const exp = Math.min(15 * 60 * 1000, 30000 * Math.pow(2, Math.min(Math.max(0, errorStreak - 1), 5)));
     const raw = Math.max(Number(retryAfterMs) || 0, exp);

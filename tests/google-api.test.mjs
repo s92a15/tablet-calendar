@@ -107,4 +107,7 @@ test('computeTasksPollDelayMs handles active, idle, background, and rate-limit b
   assert.equal(computeTasksPollDelayMs({ activePage: 1, hidden: true, errorStreak: 0 }), 30000);
   assert.equal(computeTasksPollDelayMs({ activePage: 1, hidden: false, errorStreak: 1 }), 12000);
   assert.equal(computeTasksPollDelayMs({ isRateLimit: true, errorStreak: 2, retryAfterMs: 45000 }), 60000);
+  assert.equal(computeTasksPollDelayMs({ authMode: 'gas', activePage: 1, hidden: false, idle: false }), 15000);
+  assert.equal(computeTasksPollDelayMs({ authMode: 'gas', activePage: 3, hidden: false, idle: true }), 30000);
+  assert.equal(computeTasksPollDelayMs({ authMode: 'gas', activePage: 2, hidden: false, idle: false }), 45000);
 });

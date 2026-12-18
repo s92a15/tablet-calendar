@@ -18,7 +18,7 @@ import {
   mutateTask,
   pingPersonalApi,
   pingSchoolApi
-} from './api.js?v=48';
+} from './api.js?v=49';
 import {
   ACCOUNT_COLOR_KEYS,
   getGoogleAccounts,
@@ -33,7 +33,7 @@ import {
   signInWithGoogle,
   signOutGoogle,
   updateGoogleAccountMeta
-} from './google-auth.js?v=48';
+} from './google-auth.js?v=49';
 import { computeAutoFocusTarget, computePetFocusState } from './auto-focus.js';
 import { createPetOverlay } from './pet-overlay.js';
 import { fitAllPages, fitAllPagesNow, fitDetailDialog } from './auto-fit.js';
@@ -1348,6 +1348,7 @@ function scheduleNextTasksPoll({ isRateLimit = false, retryAfterMs = 0 } = {}) {
   const idle = nowMs - lastUserActivityAt > IDLE_THRESHOLD_MS;
   const jitter = (isRateLimit || tasksPollErrorStreak > 0) ? (Math.random() * 0.4 - 0.2) : 0;
   const delay = computeTasksPollDelayMs({
+    authMode: state.config.personalAuthMode,
     activePage: state.ui.activePage,
     hidden: document.hidden,
     idle,
@@ -1507,7 +1508,38 @@ async function syncTasksOnly({ force = false, bypassThrottle = force, fullLists 
         shouldReschedule = false;
         return;
       }
-      res = await fetchTasksOnly(state.config.personalUrl, state.config.personalToken);
+      const cachedLists = state.personal.taskLists || [];
+      if (!fullLists && !state.personal.isDemo && cachedLists.length > 0) {
+        const activeListId = cachedLists.some((l) => l.id === state.config.activeTaskListId)
+          ? state.config.activeTaskListId
+          : cachedLists[0].id;
+        const listRes = await fetchTasksOnly(state.config.personalUrl, state.config.personalToken, {
+          listId: activeListId,
+          signal
+        });
+        if (reqSeq !== tasksReqSeq) return;
+        tasksPollErrorStreak = 0;
+        if (Array.isArray(listRes?.items)) {
+          const prevItems = (state.personal.tasksByList && state.personal.tasksByList[activeListId]) || [];
+          if (JSON.stringify(prevItems) !== JSON.stringify(listRes.items)) {
+            tasksCommitSeq += 1;
+            listCommitSeq.set(activeListId, tasksCommitSeq);
+            state.personal = {
+              ...state.personal,
+              tasksByList: { ...(state.personal.tasksByList || {}), [activeListId]: listRes.items },
+              isDemo: false
+            };
+            saveSwrCache('personal', state.personal);
+            state.ui.lastSyncAt = new Date();
+            setSyncText(`已同步 ${formatTime12(new Date())}`);
+            renderAll();
+          }
+          return;
+        }
+        res = listRes;
+      } else {
+        res = await fetchTasksOnly(state.config.personalUrl, state.config.personalToken, { signal });
+      }
       tasksPollErrorStreak = 0;
     }
 
